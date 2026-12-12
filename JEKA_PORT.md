@@ -5,7 +5,8 @@ Upstream: https://github.com/AntennaPod/AntennaPod (commit 69ed9d182205603054615
 Status: builds and runs. The free debug APK built by JeKa starts on an Android 16 emulator; Home, Subscriptions,
 Statistics and Settings open, and no crash happens after a reboot of the emulator. The gaps are listed below.
 
-The Gradle build is unchanged and still works: the JeKa build sits next to it.
+This branch builds with JeKa only: the Gradle files (`build.gradle`, `settings.gradle`, `gradle/`, the wrapper, and
+the workflows running Gradle) are removed. To build with Gradle, check out the upstream commit above.
 
 ## How to build
 
@@ -28,10 +29,10 @@ With the debug build type and the `free` flavor (`@android.flavor` in `jeka.prop
 
 ## The JeKa build
 
-- **`jeka.properties` at the root**: lists the 36 modules as child bases and holds what `common.gradle` and
-  `playFlavor.gradle` set for all of them: SDK levels, Java 21, View Binding, `BuildConfig`, flavors, `app_name`.
-- **`jeka.properties` and `jeka.project.deps` in each module**: generated from its `build.gradle` and from
-  `gradle/libs.versions.toml`: namespace, module dependencies, libraries, annotation processors (Glide), test
+- **`jeka.properties` at the root**: lists the 36 modules as child bases and holds what the upstream `common.gradle`
+  and `playFlavor.gradle` set for all of them: SDK levels, Java 21, View Binding, `BuildConfig`, flavors, `app_name`.
+- **`jeka.properties` and `jeka.project.deps` in each module**: generated from its upstream `build.gradle`
+  and from `gradle/libs.versions.toml`: namespace, module dependencies, libraries, annotation processors (Glide), test
   dependencies, `BuildConfig` fields.
 - **`app/jeka.properties`**: application id, version, build types (suffix, `resValue`, R8 and resource shrinking in
   release), dependencies of the `play` flavor.
@@ -71,7 +72,7 @@ Besides the usual project setup, the build uses these features of JeKa and of it
 
 ## Benchmark
 
-`:app:assembleFreeDebug` (Gradle) against `project: pack` (JeKa) from the root: both build the 35 libraries and the
+`:app:assembleFreeDebug` (Gradle, on the upstream commit) against `project: pack` (JeKa) from the root: both build the 35 libraries and the
 debug APK of the free flavor; JeKa also packs the AAR of each library. Median of 3 runs after 1 warm-up, dependencies
 already downloaded.
 
