@@ -8,5 +8,7 @@ io.reactivex.rxjava3:rxandroid:3.0.2
 io.reactivex.rxjava3:rxjava:3.1.12
 
 [test]
+# Runs the JUnit 4 tests on the JUnit Platform of JeKa
+org.junit.vintage:junit-vintage-engine:5.9.3
 junit:junit:4.13.2
 

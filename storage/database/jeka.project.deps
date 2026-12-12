@@ -14,6 +14,8 @@ com.google.guava:guava:31.0.1-android
 org.apache.commons:commons-lang3:3.22.0
 
 [test]
+# Runs the JUnit 4 tests on the JUnit Platform of JeKa
+org.junit.vintage:junit-vintage-engine:5.9.3
 ../../parser/feed
 junit:junit:4.13.2
 androidx.test:core:1.5.0

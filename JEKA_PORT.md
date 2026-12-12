@@ -1,117 +1,174 @@
-# JeKa port of AntennaPod/AntennaPod
+# AntennaPod, built with JeKa
 
-Upstream: https://github.com/AntennaPod/AntennaPod (commit 69ed9d1822056030546153aca978a64567703164), original tool: Gradle 9.3.1 with the Android Gradle plugin 9.0.1
+This is [AntennaPod](https://github.com/AntennaPod/AntennaPod), the open-source podcast app, built with
+[JeKa](https://jeka.dev) and its [Android plugin](https://github.com/jeka-dev/android-plugin) instead of Gradle.
 
-Status: builds and runs. The free debug APK built by JeKa starts on an Android 16 emulator; Home, Subscriptions,
-Statistics and Settings open, and no crash happens after a reboot of the emulator. The gaps are listed below.
+It's a real-world test: 36 modules (an app and 35 Android libraries), product flavors, View Binding, annotation
+processors, R8, Lint, Checkstyle, SpotBugs, unit and instrumented tests. The app built by JeKa runs, its instrumented
+tests pass, and JeKa builds it in 1.5 to 2 times the time Gradle takes (see the [benchmark](#benchmark)).
 
-This branch builds with JeKa only: the Gradle files (`build.gradle`, `settings.gradle`, `gradle/`, the wrapper, and
-the workflows running Gradle) are removed. To build with Gradle, check out the upstream commit above.
+This branch has no Gradle file anymore. The Gradle build is the one of the upstream commit
+[`69ed9d1`](https://github.com/AntennaPod/AntennaPod/tree/69ed9d1822056030546153aca978a64567703164) (Gradle 9.3.1,
+Android Gradle plugin 9.0.1), from which this port starts.
 
-## How to build
+## Getting started
 
-The [Android plugin](https://github.com/jeka-dev/android-plugin) isn't released, and needs JeKa 0.11.80 (not released
-either). Until then:
+The Android plugin isn't released yet, and needs a JeKa more recent than the last release. Until both are released,
+build them locally (a few minutes, once):
 
 ```shell
-# JeKa from master
-git clone https://github.com/jeka-dev/jeka && cd jeka && bash bootstrap.sh project: pack
+# JeKa, from master
+git clone https://github.com/jeka-dev/jeka && cd jeka
+bash bootstrap.sh project: pack
 export PATH="$PWD/core/jeka-output/distrib/bin:$PATH"
+cd ..
 
-# The plugin, from its main branch, published locally as dev.jeka:android-plugin:main-SNAPSHOT
-git clone https://github.com/jeka-dev/android-plugin && cd android-plugin && jeka -Djeka.version=. base: pack maven: publishLocal
-
-# From this directory: all the modules and the APK (app/jeka-output/de.danoeh.antennapod.app.apk)
-jeka -Djeka.version=. -D@android.acceptLicense=true project: pack
+# The Android plugin, from main, published in your local JeKa repository
+# (-Djeka.version=. builds it with the JeKa above, instead of the version its repository pins)
+git clone https://github.com/jeka-dev/android-plugin && cd android-plugin
+jeka -Djeka.version=. base: pack maven: publishLocal
+cd ..
 ```
 
-With the debug build type and the `free` flavor (`@android.flavor` in `jeka.properties`). Other commands:
+JeKa downloads the Android SDK parts it needs (platform, build tools, adb, emulator) once you accept the
+[Android SDK license](https://developer.android.com/studio/terms). Accept it once for all your projects:
 
 ```shell
-jeka project: pack -D@android.flavor=play       # the play flavor (Google Play services, Cast)
-jeka quality: checkstyle spotbugs               # Checkstyle and SpotBugs on all the modules, as the Gradle build
-cd app && jeka android: lint                    # Lint of a module, with the options of the Gradle build
-cd app && jeka android: connectedTest           # instrumented tests, on the connected device or emulator
+echo "@android.acceptLicense=true" >> ~/.jeka/global.properties
 ```
 
-## The JeKa build
+Then, in this repository:
 
-- **`jeka.properties` at the root**: lists the 36 modules as child bases and holds what the upstream `common.gradle`
-  and `playFlavor.gradle` set for all of them: SDK levels, Java 21, View Binding, `BuildConfig`, flavors, `app_name`.
-- **`jeka.properties` and `jeka.project.deps` in each module**: generated from its upstream `build.gradle`
-  and from `gradle/libs.versions.toml`: namespace, module dependencies, libraries, annotation processors (Glide), test
-  dependencies, `BuildConfig` fields.
-- **`app/jeka.properties`**: application id, version, build types (suffix, `resValue`, R8 and resource shrinking in
-  release), dependencies of the `play` flavor.
-- **One-line `jeka.properties` in `net`, `storage`, `ui`, …**: JeKa passes the properties of a parent folder only
-  up to the first folder without a `jeka.properties`.
-- **`jeka-src/Quality.java`**: the `quality` KBean running Checkstyle 10.12.0 and SpotBugs 4.8.6 with the
-  configuration of `config/`, as `common.gradle`.
-- **`ui/preferences/jeka-src/CommitHash.java`** puts `git rev-parse --short HEAD` in `BuildConfig.COMMIT_HASH`.
-- **`net/discovery/jeka-src/PodcastIndexKeys.java`** puts the Podcast Index keys in `BuildConfig`: the
-  `podcastindexApiKey` and `podcastindexApiSecret` properties (`-D`, `jeka.properties` or
-  `~/.jeka/global.properties`), or the default keys.
+```shell
+jeka project: pack
+```
 
-The Wear OS app (`app-wearos`, Kotlin and Compose) isn't ported: it is a separate app, not needed by the phone app.
+- **No Android Studio or SDK to install**: JeKa also downloads the JDK.
+- The APK is in `app/jeka-output/de.danoeh.antennapod.app.apk`: debug build of the `free` flavor.
 
-## What the build relies on
+## Everyday commands
 
-Besides the usual project setup, the build uses these features of JeKa and of its Android plugin:
+Run them from the root of the repository, or from the `app` folder for the commands that talk to a device. A device
+is a phone connected with USB debugging, or the emulator that JeKa starts for you.
 
-- `@android.transitiveRClass=true`, as `android.nonTransitiveRClass=false` in `gradle.properties`: the `R` class of
-  each library declares the resources of its dependencies.
-- `resValues` in libraries: `common.gradle` gives every module an `app_name`.
-- View Binding of platform ids (`@android:id/content`) and of `FragmentContainerView`.
-- Desugaring of the records of the dependencies by D8.
-- The aar of libraries publishing both a jar and an aar, as Glide.
-- The `R` classes generated as bytecode, and javac run in the JeKa process.
-- Gradle's conflict resolution for the dependencies of the modules: the greatest version wins, as for Guava, declared
-  31.0.1-android by six modules while media3 needs 33.3.1-android.
-- Flavors in libraries (sources, dependencies, resources, manifests), and modules as flavor dependencies.
-- An aar dependency without version, managed for the jar by a BOM (media3-cast and the Compose BOM).
-- `BuildConfig.DEBUG` not constant, as the Android Gradle plugin generates it.
-- `@android.resourceConfigurations`, `lintDisable`, `lintConfig`, `testAnimationsDisabled`.
-- The resources and assets of `src/androidTest` in the test APK, and the View Binding of root views whose id an
-  `<include>` replaces.
+**Build**
 
-## Gaps
+```shell
+jeka project: pack                            # builds all the modules and the debug APK
+jeka project: pack --clean                    # same, from scratch
+jeka project: pack -D@android.flavor=play     # the play flavor (Google Play services, Cast) instead of free
+jeka project: pack -D@android.buildType=RELEASE   # release build: R8, resource shrinking (see "Release" below)
+```
 
-- **Modules are built one after the other**, while Gradle runs some work in parallel.
-- **Lint fails on 3 modules out of 36**, on two limitations of Lint without the Gradle model: `UnusedResources` on
-  layouts used only through View Binding (`app`), and `AppCompatResource` on menus using `app:showAsAction`
-  (`app`, `ui/discovery`, `ui/statistics`): Lint doesn't see that AppCompat is a dependency. Lint runs per module:
-  `checkDependencies` of the Gradle build is not ported.
-- **The Play publisher plugin is not ported**: uploading to Google Play needs a service account, and couldn't be
-  tested. `jeka android: bundle` builds the bundle to upload.
-- **Multi-module properties**: a `jeka.properties` is needed in the intermediate folders (`net`, `storage`, `ui`…),
-  as JeKa passes properties only up to the first folder without one (documented behavior).
+**Run on a device**
 
-## Checks
+```shell
+cd app
+jeka android: emulator          # starts an emulator (downloads the system image the first time)
+jeka android: devices           # lists the connected devices
+jeka android: run               # installs the APK and starts the app
+jeka android: logcat            # prints the last logs of the app
+jeka android: screenshot        # saves a screenshot in jeka-output/android/screenshots
+jeka android: stop uninstall    # stops the app, then uninstalls it
+jeka android: emulatorStop      # stops the emulator
+```
 
-- Checkstyle: no violation. SpotBugs: no bug. As with the Gradle build.
-- Instrumented tests on an Android 16 emulator: 59 run, 0 failed, 3 skipped.
-- The `free` and `play` flavors build; javac runs with `-Xlint:all` and `-Werror`.
+**Test and check**
+
+```shell
+cd model && jeka project: test                # unit tests of a module (see "Not ported" for running them all)
+cd app && jeka android: connectedTest         # instrumented tests, on the device
+cd app && jeka android: lint                  # Android Lint of a module (here the app)
+jeka quality: checkstyle spotbugs             # Checkstyle and SpotBugs on all the modules
+```
+
+**Release**
+
+Set your signing key in `app/jeka.properties` (or on the command line, as below), then build the APK or the Android
+App Bundle:
+
+```shell
+cd app
+jeka project: pack android: bundle -D@android.buildType=RELEASE \
+    -D@android.release.keystore=release.jks -D@android.release.keyAlias=antennapod \
+    -D@android.release.storePassword=... -D@android.release.keyPassword=...
+```
+
+**IDE**
+
+```shell
+jeka project: pack intellij: sync    # IntelliJ IDEA
+jeka project: pack eclipse: sync     # VS Code (Java extension) and Eclipse
+```
+
+**Help**
+
+```shell
+jeka android: --doc     # all the commands and options of the Android plugin
+jeka android: info      # the configuration of a module: SDK levels, variant, application id...
+jeka android: variants  # the flavors and build types of the app
+```
+
+## How the build is organized
+
+| File | What it holds |
+|---|---|
+| `jeka.properties` (root) | The list of modules, and what all of them share: SDK levels, Java 21, View Binding, `BuildConfig`, flavors, languages kept, Lint and javac options. |
+| `<module>/jeka.properties` | The namespace of the module, and its own options (Lint checks, `BuildConfig` fields...). |
+| `<module>/jeka.project.deps` | The dependencies of the module: other modules (`../model`), libraries, annotation processors, test libraries. |
+| `app/jeka.properties` | Application id, version, build types, dependencies of the `play` flavor, instrumented test dependencies. |
+| `jeka-src/Quality.java` | The `quality` command: Checkstyle and SpotBugs, with the configuration in `config/`. |
+| `ui/preferences/jeka-src/CommitHash.java` | Puts the git commit in `BuildConfig.COMMIT_HASH`. |
+| `<module>/jeka-src/MockitoAgent.java` | Runs the unit tests of `model`, `playback/service` and `net/download/service` with Mockito as a Java agent. |
+| `net/discovery/jeka-src/PodcastIndexKeys.java` | Puts the Podcast Index API keys in `BuildConfig`. Set yours with `-DpodcastindexApiKey=... -DpodcastindexApiSecret=...`, or in `~/.jeka/global.properties`. |
+
+The folders between the root and the modules (`net`, `storage`, `ui`...) have a one-line `jeka.properties`: JeKa
+passes the properties of a folder to its subfolders only through folders that have one.
+
+The JeKa files were first generated from the Gradle files by a script, then completed by hand.
+
+## Not ported
+
+- **The Wear OS app** (`app-wearos`): a separate app, written in Kotlin with Compose.
+- **Publishing to Google Play** (the Gradle Play Publisher plugin): it needs a Google Play service account, so it
+  couldn't be tested. `jeka android: bundle` builds the bundle to upload.
+- **Unit tests: 481 of the 488 tests pass**, run from the folder of each module (17 modules have tests).
+  - The 7 failures (6 in `net/download/service`, 1 in `storage/importexport`) are Robolectric tests reading the
+    resources or assets of a library: the Android plugin gives them to the unit tests of an app only.
+  - `jeka project: test` from the root runs the tests of a module in the root folder instead of the module's one,
+    and stops at the first failing module: run the tests in each module for now.
+- **Lint reports false errors on 3 modules** (`app`, `ui/discovery`, `ui/statistics`). Without the Gradle project
+  model, Lint doesn't see that AppCompat is used (`AppCompatResource` on menus using `app:showAsAction`), nor the
+  layouts used through View Binding (`UnusedResources`). Lint of the dependencies of a module
+  (`checkDependencies`) isn't ported either: run Lint in each module.
 
 ## Benchmark
 
-`:app:assembleFreeDebug` (Gradle, on the upstream commit) against `project: pack` (JeKa) from the root: both build the 35 libraries and the
-debug APK of the free flavor; JeKa also packs the AAR of each library. Median of 3 runs after 1 warm-up, dependencies
-already downloaded.
+Building the debug APK of the `free` flavor, with all its modules: Gradle (`./gradlew :app:assembleFreeDebug` on the
+upstream commit) against JeKa (`jeka project: pack` on this branch).
 
-| Scenario | Gradle | JeKa |
+| | Gradle | JeKa |
 |---|---|---|
-| Clean build | 44.0 s | 58.3 s |
-| No change | 4.8 s | 8.6 s |
-| One Java file edited in `ui/common` (most modules depend on it) | 5.2 s | 11.4 s |
+| Build from scratch | 33.0 s | 55.6 s |
+| Build again, nothing changed | 5.1 s | 8.0 s |
+| Build after editing a Java file of `ui/common`, used by most modules | 5.5 s | 10.9 s |
 
-- **Clean**: Gradle with `clean` before each run, daemon warm. JeKa with the `jeka-output` folders deleted. Both keep
-  their caches in the user home: Gradle's transforms, JeKa's dexed dependencies and extracted AARs.
-- **Tools**: Gradle 9.3.1 with its daemon; JeKa 0.11.80-SNAPSHOT (master), no daemon. Temurin JDK 21 for both.
-- **Machine**: Apple M4 Pro (14 cores, 48 GB), macOS 26.6.
-- **First Gradle build**, with downloads and a cold daemon: 3 min 29 s.
+How it was measured: median of 3 runs after a warm-up, dependencies already downloaded, Gradle daemon running (JeKa
+has no daemon), JDK 21 for both, on an Apple M4 Pro (14 cores, 48 GB) with macOS 26.6. "From scratch" deletes the
+build outputs, not the caches in the user home (Gradle's transforms, JeKa's dexed libraries). JeKa also packs an AAR
+for each library, which Gradle doesn't do to build the app.
 
-## Notes
+## The JeKa features this port needed
 
-- JeKa's files were generated by a script from the Gradle files, then completed by hand (`BuildConfig` fields, app
-  options, flavor dependencies).
-- `-D@android.acceptLicense=true` accepts the Android SDK license, for JeKa to download the SDK platform.
+Porting AntennaPod found gaps in JeKa and its Android plugin, now fixed. In case you port another app, here is what
+this one relies on:
+
+- the `R` class of each library declares the resources of its dependencies (`@android.transitiveRClass=true`, as
+  `android.nonTransitiveRClass=false` in Gradle);
+- flavors in libraries, with modules as flavor dependencies;
+- generated resources (`resValues`) in libraries;
+- View Binding of platform ids, of `FragmentContainerView`, and of root views whose id an `<include>` replaces;
+- the AAR of libraries publishing both a jar and an AAR (Glide);
+- Gradle's resolution of version conflicts between modules (Guava), and of AAR versions managed by a BOM (media3);
+- the languages kept in the APK (`@android.resourceConfigurations`), Lint options (`lintDisable`, `lintConfig`),
+  animations off during instrumented tests (`testAnimationsDisabled`).

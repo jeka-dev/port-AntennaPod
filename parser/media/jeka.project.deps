@@ -3,6 +3,8 @@
 commons-io:commons-io:2.5
 
 [test]
+# Runs the JUnit 4 tests on the JUnit Platform of JeKa
+org.junit.vintage:junit-vintage-engine:5.9.3
 junit:junit:4.13.2
 org.robolectric:robolectric:4.18.1
 
