@@ -35,9 +35,6 @@ With the debug build type and the `free` flavor (`@android.flavor` in `jeka.prop
   dependencies, `BuildConfig` fields.
 - **`app/jeka.properties`**: application id, version, build types (suffix, `resValue`, R8 and resource shrinking in
   release), dependencies of the `play` flavor.
-- **`app/jeka.project.deps`** declares Guava 33.3.1-android, the version Gradle resolves (see the gaps).
-- **`@project.compilation.fork=false`**: javac runs in the JeKa process. Forked, the default, it starts a JVM for
-  each of the 36 modules: the clean build took 145 s instead of 59 s.
 - **One-line `jeka.properties` in `net`, `storage`, `ui`, …**: JeKa passes the properties of a parent folder only
   up to the first folder without a `jeka.properties`.
 
@@ -45,7 +42,7 @@ The Wear OS app (`app-wearos`, Kotlin and Compose) isn't ported: it is a separat
 
 ## Gaps found in JeKa
 
-Fixed while porting, in jeka-dev/android-plugin#21, #22 and jeka-dev/jeka#552:
+Fixed while porting, in jeka-dev/android-plugin#21, #22 and jeka-dev/jeka#552, #558, #560:
 
 - **Transitive R classes.** `android.nonTransitiveRClass=false` makes the `R` class of each library declare the
   resources of its dependencies. The plugin did only the AGP 8 default: libraries failed to compile. New
@@ -61,19 +58,17 @@ Fixed while porting, in jeka-dev/android-plugin#21, #22 and jeka-dev/jeka#552:
 - **Slow clean build** (168 s against 44 s for Gradle):
   - each module generated the `R` classes of its AAR dependencies as Java sources: 1.15 million lines for javac.
     They are now written as bytecode, as the Android Gradle plugin does (#22);
-  - javac was forked for each module: the port now runs it in-process.
+  - javac was forked for each module, starting a JVM each time: JeKa now runs it in its own process by default
+    (#558).
+- **Conflict resolution differed from Gradle.**
+  - Six modules declare Guava 31.0.1-android (the version catalog); media3 needs 33.3.1-android.
+  - The dependencies of a module counted as declared in the app, and a declared version wins: the APK had Guava 31,
+    and the app crashed in a background service with `NoSuchMethodError: ImmutableMap$Builder.buildKeepingLast()`.
+  - They are now transitive ones, and the greatest version wins, as with Gradle (#560): same Guava as Gradle on the
+    compile, runtime and unit test classpaths.
 
 Still open:
 
-- **Conflict resolution differs from Gradle.** Six modules declare Guava 31.0.1-android (the version catalog);
-  media3 needs 33.3.1-android.
-  - Gradle takes the greatest version. JeKa keeps a version declared directly, and the dependencies of a module
-    dependency count as declared directly in its consumer.
-  - The APK had Guava 31, and the app crashed in a background service with
-    `NoSuchMethodError: ImmutableMap$Builder.buildKeepingLast()`.
-  - Workaround: Guava 33.3.1-android declared in `app/jeka.project.deps`; a `[version]` section doesn't override the
-    versions of the modules.
-- **javac forked by default**: a JVM start per module, unless `@project.compilation.fork=false`.
 - **Modules built one after the other**, while Gradle runs some work in parallel.
 - **Flavors in libraries**: libraries get the sources and dependencies of their flavors, but not their resources and
   manifest. So the `play` flavor doesn't build: `playback/cast/src/play` has a manifest and a menu.
@@ -100,7 +95,7 @@ already downloaded.
 | One Java file edited in `ui/common` (most modules depend on it) | 5.2 s | 13.6 s | 11.4 s |
 
 - **First port**: `R` classes as sources, javac forked. Now: `R` classes as bytecode (android-plugin#22), javac
-  in-process.
+  in-process (jeka#558, now the default).
 - **Clean**: Gradle with `clean` before each run, daemon warm. JeKa with the `jeka-output` folders deleted. Both keep
   their caches in the user home: Gradle's transforms, JeKa's dexed dependencies and extracted AARs.
 - **Tools**: Gradle 9.3.1 with its daemon; JeKa 0.11.80-SNAPSHOT (master), no daemon. Temurin JDK 21 for both.
