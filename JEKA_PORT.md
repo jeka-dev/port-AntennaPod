@@ -2,8 +2,8 @@
 
 Upstream: https://github.com/AntennaPod/AntennaPod (commit 69ed9d1822056030546153aca978a64567703164), original tool: Gradle 9.3.1 with the Android Gradle plugin 9.0.1
 
-Status: builds and runs, with workarounds listed below. The free debug APK, built by JeKa, starts on an Android 16
-emulator; Home, Subscriptions, Statistics and Settings open, and no crash happens after a reboot of the emulator.
+Status: builds and runs. The free debug APK built by JeKa starts on an Android 16 emulator; Home, Subscriptions,
+Statistics and Settings open, and no crash happens after a reboot of the emulator. The gaps are listed below.
 
 The Gradle build is unchanged and still works: the JeKa build sits next to it.
 
@@ -17,7 +17,7 @@ either). Until then:
 git clone https://github.com/jeka-dev/jeka && cd jeka && bash bootstrap.sh project: pack
 export PATH="$PWD/core/jeka-output/distrib/bin:$PATH"
 
-# The plugin, published locally as dev.jeka:android-plugin:main-SNAPSHOT (from its main branch, with jeka-dev/android-plugin#22)
+# The plugin, from its main branch, published locally as dev.jeka:android-plugin:main-SNAPSHOT
 git clone https://github.com/jeka-dev/android-plugin && cd android-plugin && jeka -Djeka.version=. base: pack maven: publishLocal
 
 # From this directory: all the modules and the APK (app/jeka-output/de.danoeh.antennapod.app.apk)
@@ -40,36 +40,23 @@ With the debug build type and the `free` flavor (`@android.flavor` in `jeka.prop
 
 The Wear OS app (`app-wearos`, Kotlin and Compose) isn't ported: it is a separate app, not needed by the phone app.
 
-## Gaps found in JeKa
+## What the build relies on
 
-Fixed while porting, in jeka-dev/android-plugin#21, #22 and jeka-dev/jeka#552, #558, #560:
+Besides the usual project setup, the build uses these features of JeKa and of its Android plugin:
 
-- **Transitive R classes.** `android.nonTransitiveRClass=false` makes the `R` class of each library declare the
-  resources of its dependencies. The plugin did only the AGP 8 default: libraries failed to compile. New
-  `@android.transitiveRClass`.
-- **`resValue` in libraries.** Only apps got them; `common.gradle` gives every module `app_name`. Now packed in the
-  AAR.
-- **View Binding bugs.** Platform ids (`@android:id/content`) and `FragmentContainerView` were not bound.
-- **D8 bug.** A dependency using records failed to dex ("global synthetic … without a global-synthetics consumer"),
-  as the dependencies are dexed one by one.
-- **Libraries publishing a jar and an aar** (Glide). JeKa took the jar, without resources: the app crashed at start
-  (`ClassNotFoundException: com.bumptech.glide.R$id`). The Android plugin now asks for the aar, as Gradle does.
+- `@android.transitiveRClass=true`, as `android.nonTransitiveRClass=false` in `gradle.properties`: the `R` class of
+  each library declares the resources of its dependencies.
+- `resValues` in libraries: `common.gradle` gives every module an `app_name`.
+- View Binding of platform ids (`@android:id/content`) and of `FragmentContainerView`.
+- Desugaring of the records of the dependencies by D8.
+- The aar of libraries publishing both a jar and an aar, as Glide.
+- The `R` classes generated as bytecode, and javac run in the JeKa process.
+- Gradle's conflict resolution for the dependencies of the modules: the greatest version wins, as for Guava, declared
+  31.0.1-android by six modules while media3 needs 33.3.1-android.
 
-- **Slow clean build** (168 s against 44 s for Gradle):
-  - each module generated the `R` classes of its AAR dependencies as Java sources: 1.15 million lines for javac.
-    They are now written as bytecode, as the Android Gradle plugin does (#22);
-  - javac was forked for each module, starting a JVM each time: JeKa now runs it in its own process by default
-    (#558).
-- **Conflict resolution differed from Gradle.**
-  - Six modules declare Guava 31.0.1-android (the version catalog); media3 needs 33.3.1-android.
-  - The dependencies of a module counted as declared in the app, and a declared version wins: the APK had Guava 31,
-    and the app crashed in a background service with `NoSuchMethodError: ImmutableMap$Builder.buildKeepingLast()`.
-  - They are now transitive ones, and the greatest version wins, as with Gradle (#560): same Guava as Gradle on the
-    compile, runtime and unit test classpaths.
+## Gaps
 
-Still open:
-
-- **Modules built one after the other**, while Gradle runs some work in parallel.
+- **Modules are built one after the other**, while Gradle runs some work in parallel.
 - **Flavors in libraries**: libraries get the sources and dependencies of their flavors, but not their resources and
   manifest. So the `play` flavor doesn't build: `playback/cast/src/play` has a manifest and a menu.
 - **Flavor dependencies on modules**: `@android.flavors.play.dependencies` takes Maven coordinates only, not
@@ -79,8 +66,8 @@ Still open:
   port uses the default keys of `build.gradle`.
 - **Not ported**: per-locale resource filtering (`resourceConfigurations`), lint options per module, `-Xlint` and
   `-Werror` of javac, SpotBugs, Checkstyle, the Play publisher plugin, the instrumented tests.
-- **Multi-module properties**: having to put a `jeka.properties` in intermediate folders (documented behavior) was
-  the first surprise of the port.
+- **Multi-module properties**: a `jeka.properties` is needed in the intermediate folders (`net`, `storage`, `ui`…),
+  as JeKa passes properties only up to the first folder without one (documented behavior).
 
 ## Benchmark
 
@@ -88,19 +75,17 @@ Still open:
 debug APK of the free flavor; JeKa also packs the AAR of each library. Median of 3 runs after 1 warm-up, dependencies
 already downloaded.
 
-| Scenario | Gradle | JeKa (first port) | JeKa |
-|---|---|---|---|
-| Clean build | 44.0 s | 168.1 s | 58.3 s |
-| No change | 4.8 s | 9.3 s | 8.6 s |
-| One Java file edited in `ui/common` (most modules depend on it) | 5.2 s | 13.6 s | 11.4 s |
+| Scenario | Gradle | JeKa |
+|---|---|---|
+| Clean build | 44.0 s | 58.3 s |
+| No change | 4.8 s | 8.6 s |
+| One Java file edited in `ui/common` (most modules depend on it) | 5.2 s | 11.4 s |
 
-- **First port**: `R` classes as sources, javac forked. Now: `R` classes as bytecode (android-plugin#22), javac
-  in-process (jeka#558, now the default).
 - **Clean**: Gradle with `clean` before each run, daemon warm. JeKa with the `jeka-output` folders deleted. Both keep
   their caches in the user home: Gradle's transforms, JeKa's dexed dependencies and extracted AARs.
 - **Tools**: Gradle 9.3.1 with its daemon; JeKa 0.11.80-SNAPSHOT (master), no daemon. Temurin JDK 21 for both.
 - **Machine**: Apple M4 Pro (14 cores, 48 GB), macOS 26.6.
-- **First Gradle build of the fork**, with downloads and a cold daemon: 3 min 29 s.
+- **First Gradle build**, with downloads and a cold daemon: 3 min 29 s.
 
 ## Notes
 

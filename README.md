@@ -1,5 +1,13 @@
 # AntennaPod
 
+<p align="center">
+  <a href="JEKA_PORT.md"><img src="https://img.shields.io/badge/%F0%9F%9A%80%20This%20fork%20builds%20with-JeKa-ff6d00?style=for-the-badge&labelColor=1a1a2e" alt="This fork builds with JeKa" height="40"></a>
+</p>
+
+> [!IMPORTANT]
+> **This is the JeKa port of AntennaPod.** Build it without Gradle, compare it with Gradle:
+> **[read JEKA_PORT.md](JEKA_PORT.md)** (how to build, gaps, benchmark against Gradle).
+
 [![GitHub check runs](https://img.shields.io/github/actions/workflow/status/AntennaPod/AntennaPod/checks.yml?branch=develop)](https://github.com/AntennaPod/AntennaPod/actions/workflows/checks.yml?query=branch%3Adevelop)
 [![License: GPL v3](https://img.shields.io/github/license/AntennaPod/AntennaPod)](https://www.gnu.org/licenses/gpl-3.0)
 [![GitHub Release](https://img.shields.io/github/v/release/AntennaPod/AntennaPod)](https://github.com/AntennaPod/AntennaPod/releases)
