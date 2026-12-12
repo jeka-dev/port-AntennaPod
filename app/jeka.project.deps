@@ -1,4 +1,6 @@
 [compile]
+# The version Gradle resolves, required by media3: JeKa keeps the one declared by the modules, 31.0.1-android
+com.google.guava:guava:33.3.1-android
 ../event
 ../model
 ../net/common
@@ -67,4 +69,3 @@ it.xabaras.android:recyclerview-swipedecorator:1.4
 androidx.test:core:1.5.0
 junit:junit:4.13.2
 org.robolectric:robolectric:4.18.1
-
