@@ -1,0 +1,5 @@
+[compile]
+../../model
+androidx.fragment:fragment:1.9.1
+androidx.preference:preference:1.2.1
+

@@ -1,0 +1,7 @@
+[compile]
+../../storage/database
+../../ui/notifications
+androidx.core:core:1.18.0
+androidx.work:work-runtime:2.11.2
+com.google.guava:guava:31.0.1-android
+

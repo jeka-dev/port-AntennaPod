@@ -1,0 +1,6 @@
+[compile]
+../../../model
+../../../storage/preferences
+io.reactivex.rxjava3:rxandroid:3.0.2
+io.reactivex.rxjava3:rxjava:3.1.12
+

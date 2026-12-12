@@ -1,0 +1,16 @@
+[compile]
+../../model
+../../net/common
+../../parser/media
+../../parser/feed
+../../parser/transcript
+../../storage/database
+commons-io:commons-io:2.5
+org.apache.commons:commons-lang3:3.22.0
+com.squareup.okhttp3:okhttp:4.12.0
+
+[test]
+androidx.test:core:1.5.0
+junit:junit:4.13.2
+org.robolectric:robolectric:4.18.1
+

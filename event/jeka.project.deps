@@ -1,0 +1,4 @@
+[compile]
+../model
+androidx.core:core:1.18.0
+

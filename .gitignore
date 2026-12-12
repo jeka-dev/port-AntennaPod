@@ -33,3 +33,7 @@ gradle.properties
 .kotlin
 .claude
 .cursor
+
+# JeKa build
+jeka-output/
+.jeka-work/

@@ -1,0 +1,9 @@
+[compile]
+androidx.media:media:1.8.0
+org.apache.commons:commons-lang3:3.22.0
+
+[test]
+junit:junit:4.13.2
+androidx.test:core:1.5.0
+org.mockito:mockito-core:5.24.0
+

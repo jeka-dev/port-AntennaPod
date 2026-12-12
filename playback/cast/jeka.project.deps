@@ -1,0 +1,9 @@
+[compile]
+../../event
+../../model
+../../playback/base
+../../ui/episodes
+androidx.appcompat:appcompat:1.8.0
+org.greenrobot:eventbus:3.3.1
+androidx.media3:media3-exoplayer:1.11.1
+

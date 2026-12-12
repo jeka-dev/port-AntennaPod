@@ -1,0 +1,8 @@
+[compile]
+../../model
+../../storage/preferences
+../../ui/common
+androidx.appcompat:appcompat:1.8.0
+androidx.core:core:1.18.0
+com.google.android.material:material:1.14.0
+

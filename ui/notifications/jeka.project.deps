@@ -1,0 +1,5 @@
+[compile]
+../../storage/preferences
+../../ui/i18n
+androidx.core:core:1.18.0
+
