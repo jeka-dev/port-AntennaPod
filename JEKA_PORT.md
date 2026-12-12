@@ -25,7 +25,14 @@ git clone https://github.com/jeka-dev/android-plugin && cd android-plugin && jek
 jeka -Djeka.version=. -D@android.acceptLicense=true project: pack
 ```
 
-With the debug build type and the `free` flavor (`@android.flavor` in `jeka.properties`).
+With the debug build type and the `free` flavor (`@android.flavor` in `jeka.properties`). Other commands:
+
+```shell
+jeka project: pack -D@android.flavor=play       # the play flavor (Google Play services, Cast)
+jeka quality: checkstyle spotbugs               # Checkstyle and SpotBugs on all the modules, as the Gradle build
+cd app && jeka android: lint                    # Lint of a module, with the options of the Gradle build
+cd app && jeka android: connectedTest           # instrumented tests, on the connected device or emulator
+```
 
 ## The JeKa build
 
@@ -38,6 +45,12 @@ With the debug build type and the `free` flavor (`@android.flavor` in `jeka.prop
   release), dependencies of the `play` flavor.
 - **One-line `jeka.properties` in `net`, `storage`, `ui`, …**: JeKa passes the properties of a parent folder only
   up to the first folder without a `jeka.properties`.
+- **`jeka-src/Quality.java`**: the `quality` KBean running Checkstyle 10.12.0 and SpotBugs 4.8.6 with the
+  configuration of `config/`, as `common.gradle`.
+- **`ui/preferences/jeka-src/CommitHash.java`** puts `git rev-parse --short HEAD` in `BuildConfig.COMMIT_HASH`.
+- **`net/discovery/jeka-src/PodcastIndexKeys.java`** puts the Podcast Index keys in `BuildConfig`: the
+  `podcastindexApiKey` and `podcastindexApiSecret` properties (`-D`, `jeka.properties` or
+  `~/.jeka/global.properties`), or the default keys.
 
 The Wear OS app (`app-wearos`, Kotlin and Compose) isn't ported: it is a separate app, not needed by the phone app.
 
@@ -54,21 +67,30 @@ Besides the usual project setup, the build uses these features of JeKa and of it
 - The `R` classes generated as bytecode, and javac run in the JeKa process.
 - Gradle's conflict resolution for the dependencies of the modules: the greatest version wins, as for Guava, declared
   31.0.1-android by six modules while media3 needs 33.3.1-android.
+- Flavors in libraries (sources, dependencies, resources, manifests), and modules as flavor dependencies.
+- An aar dependency without version, managed for the jar by a BOM (media3-cast and the Compose BOM).
+- `BuildConfig.DEBUG` not constant, as the Android Gradle plugin generates it.
+- `@android.resourceConfigurations`, `lintDisable`, `lintConfig`, `testAnimationsDisabled`.
+- The resources and assets of `src/androidTest` in the test APK, and the View Binding of root views whose id an
+  `<include>` replaces.
 
 ## Gaps
 
 - **Modules are built one after the other**, while Gradle runs some work in parallel.
-- **Flavors in libraries**: libraries get the sources and dependencies of their flavors, but not their resources and
-  manifest. So the `play` flavor doesn't build: `playback/cast/src/play` has a manifest and a menu.
-- **Flavor dependencies on modules**: `@android.flavors.play.dependencies` takes Maven coordinates only, not
-  `../net/sync/wear-interface`.
-- **Values computed by Gradle**: `ui/preferences` puts `git rev-parse --short HEAD` in `BuildConfig.COMMIT_HASH`;
-  the port uses Gradle's fallback, `Unknown commit`. `net/discovery` reads its API keys from Gradle properties; the
-  port uses the default keys of `build.gradle`.
-- **Not ported**: per-locale resource filtering (`resourceConfigurations`), lint options per module, `-Xlint` and
-  `-Werror` of javac, SpotBugs, Checkstyle, the Play publisher plugin, the instrumented tests.
+- **Lint fails on 3 modules out of 36**, on two limitations of Lint without the Gradle model: `UnusedResources` on
+  layouts used only through View Binding (`app`), and `AppCompatResource` on menus using `app:showAsAction`
+  (`app`, `ui/discovery`, `ui/statistics`): Lint doesn't see that AppCompat is a dependency. Lint runs per module:
+  `checkDependencies` of the Gradle build is not ported.
+- **The Play publisher plugin is not ported**: uploading to Google Play needs a service account, and couldn't be
+  tested. `jeka android: bundle` builds the bundle to upload.
 - **Multi-module properties**: a `jeka.properties` is needed in the intermediate folders (`net`, `storage`, `ui`…),
   as JeKa passes properties only up to the first folder without one (documented behavior).
+
+## Checks
+
+- Checkstyle: no violation. SpotBugs: no bug. As with the Gradle build.
+- Instrumented tests on an Android 16 emulator: 59 run, 0 failed, 3 skipped.
+- The `free` and `play` flavors build; javac runs with `-Xlint:all` and `-Werror`.
 
 ## Benchmark
 
