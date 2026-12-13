@@ -78,9 +78,9 @@ jobs:
         }
         build "${{ inputs.plugin-ref }}" a
         mkdir -p $D/main-SNAPSHOT
-        [ "$pom" = "$D/main-SNAPSHOT/android-plugin-main-SNAPSHOT.pom" ] \
-          || sed "s#<version>[^<]*-SNAPSHOT</version>#<version>main-SNAPSHOT</version>#" "$pom" \
-               > $D/main-SNAPSHOT/android-plugin-main-SNAPSHOT.pom
+        # Through a temporary file: the published pom may be this one already
+        sed "s#<version>[^<]*-SNAPSHOT</version>#<version>main-SNAPSHOT</version>#" "$pom" > "$RUNNER_TEMP/plugin.pom"
+        mv "$RUNNER_TEMP/plugin.pom" $D/main-SNAPSHOT/android-plugin-main-SNAPSHOT.pom
         if [ -n "${{ inputs.compare-ref }}" ]; then build "${{ inputs.compare-ref }}" b; fi
         cp "$RUNNER_TEMP/jars/a.jar" $D/main-SNAPSHOT/android-plugin-main-SNAPSHOT.jar
         ls -l "$RUNNER_TEMP/jars" $D/main-SNAPSHOT
