@@ -76,7 +76,7 @@ jeka android: emulatorStop      # stops the emulator
 **Test and check**
 
 ```shell
-cd model && jeka project: test                # unit tests of a module (see "Not ported" for running them all)
+jeka project: test                            # unit tests of all the modules (461 tests, on the JVM)
 cd app && jeka android: connectedTest         # instrumented tests, on the device
 cd app && jeka android: lint                  # Android Lint of a module (here the app)
 jeka quality: checkstyle spotbugs             # Checkstyle and SpotBugs on all the modules
@@ -132,11 +132,6 @@ The JeKa files were first generated from the Gradle files by a script, then comp
 - **The Wear OS app** (`app-wearos`): a separate app, written in Kotlin with Compose.
 - **Publishing to Google Play** (the Gradle Play Publisher plugin): it needs a Google Play service account, so it
   couldn't be tested. `jeka android: bundle` builds the bundle to upload.
-- **Unit tests: 481 of the 488 tests pass**, run from the folder of each module (17 modules have tests).
-  - The 7 failures (6 in `net/download/service`, 1 in `storage/importexport`) are Robolectric tests reading the
-    resources or assets of a library: the Android plugin gives them to the unit tests of an app only.
-  - `jeka project: test` from the root runs the tests of a module in the root folder instead of the module's one,
-    and stops at the first failing module: run the tests in each module for now.
 - **Lint reports false errors on 3 modules** (`app`, `ui/discovery`, `ui/statistics`). Without the Gradle project
   model, Lint doesn't see that AppCompat is used (`AppCompatResource` on menus using `app:showAsAction`), nor the
   layouts used through View Binding (`UnusedResources`). Lint of the dependencies of a module
