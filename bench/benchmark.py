@@ -75,8 +75,6 @@ def main():
     medians = {}
     for key in tool_keys:
         label, root, cmd, clean = all_tools[key]
-        if key == "gradle-no-daemon":
-            run(args.gradle + " --stop -q", args.upstream)  # no daemon left from the other runs
         edited = os.path.join(root, EDITED)
         with open(edited) as f:
             original = f.read()
@@ -103,7 +101,8 @@ def main():
         finally:
             with open(edited, "w") as f:
                 f.write(original)
-    run(args.gradle + " --stop -q", args.upstream)
+        # The Gradle daemon would keep its memory while the next tool is measured
+        run(args.gradle + " --stop -q", args.upstream)
 
     lines = ["| | " + " | ".join(all_tools[key][0] for key in tool_keys) + " |",
              "|---|" + "---|" * len(tool_keys)]
