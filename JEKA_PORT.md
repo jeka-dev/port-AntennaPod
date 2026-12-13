@@ -14,20 +14,13 @@ Android Gradle plugin 9.0.1), from which this port starts.
 
 ## Getting started
 
-The Android plugin isn't released yet, and needs a JeKa more recent than the last release. Until both are released,
-build them locally (a few minutes, once):
+The build runs with JeKa 0.11.80 (`jeka.version` in `jeka.properties`), downloaded by the `jeka` command of any
+[JeKa installation](https://jeka.dev). The Android plugin isn't released yet: build it locally and publish it in your
+local JeKa repository (a minute, once):
 
 ```shell
-# JeKa, from master
-git clone https://github.com/jeka-dev/jeka && cd jeka
-bash bootstrap.sh project: pack
-export PATH="$PWD/core/jeka-output/distrib/bin:$PATH"
-cd ..
-
-# The Android plugin, from main, published in your local JeKa repository
-# (-Djeka.version=. builds it with the JeKa above, instead of the version its repository pins)
 git clone https://github.com/jeka-dev/android-plugin && cd android-plugin
-jeka -Djeka.version=. base: pack maven: publishLocal
+jeka base: pack maven: publishLocal
 cd ..
 ```
 

@@ -1,5 +1,6 @@
 # Benchmarks Gradle, on the upstream commit, against JeKa, on this branch (see JEKA_PORT.md): run it from the Actions
-# tab. JeKa is built from its master branch, and the Android plugin from the given ref of jeka-dev/android-plugin.
+# tab. JeKa is the version of jeka.properties, and the Android plugin is built from the given ref of
+# jeka-dev/android-plugin.
 
 name: JeKa benchmark
 
@@ -43,18 +44,16 @@ jobs:
         distribution: temurin
         java-version: 21
 
-    - name: Build JeKa from master
+    # The JeKa version of the port's jeka.properties, from Maven Central
+    - name: Install JeKa
       run: |
-        git clone --depth 1 https://github.com/jeka-dev/jeka.git "$RUNNER_TEMP/jeka"
-        cd "$RUNNER_TEMP/jeka"
-        echo "JeKa master: $(git rev-parse HEAD)"
-        # Maven Central may answer HTTP 429 to the shared runners: retried
-        for attempt in 1 2 3 4; do
-          bash bootstrap.sh project: pack && break
-          [ $attempt = 4 ] && exit 1
-          sleep 60
-        done
-        echo "JEKA=$RUNNER_TEMP/jeka/core/jeka-output/distrib/bin/jeka" >> "$GITHUB_ENV"
+        version=$(sed -n 's/^jeka.version=//p' port/jeka.properties)
+        url=https://repo.maven.apache.org/maven2/dev/jeka/jeka-core/$version/jeka-core-$version-distrib.zip
+        for attempt in 1 2 3; do curl -sSfL -o "$RUNNER_TEMP/jeka.zip" "$url" && break; sleep 30; done
+        unzip -q "$RUNNER_TEMP/jeka.zip" -d "$RUNNER_TEMP/jeka"
+        chmod +x "$RUNNER_TEMP/jeka/bin/jeka"
+        echo "JeKa $version" | tee -a "$GITHUB_STEP_SUMMARY"
+        echo "JEKA=$RUNNER_TEMP/jeka/bin/jeka" >> "$GITHUB_ENV"
 
     # The port uses dev.jeka:android-plugin:main-SNAPSHOT from the local JeKa repository
     - name: Build the Android plugin
