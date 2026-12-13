@@ -3,7 +3,7 @@ checkout, and with JeKa, on this branch, in three scenarios: from scratch, nothi
 Prints the median of the runs after a warm-up, and writes a Markdown table.
 
 Usage: python3 bench/benchmark.py --upstream <dir> --port <dir> --gradle <command> --jeka <command>
-           [--runs 3] [--tools gradle,jeka,gradle-parallel,jeka-parallel,gradle-no-daemon]
+           [--runs 3] [--tools gradle,jeka,gradle-no-daemon]
            [--scenarios clean,no-change,one-edit] [--markdown <file>]
 
 --gradle and --jeka are the commands running the tools from their directory, as './gradlew' and 'jeka'.
@@ -47,16 +47,19 @@ def tools(args):
         for out in glob.glob(os.path.join(args.port, "**", "jeka-output"), recursive=True):
             shutil.rmtree(out)
 
+    # key: (label, directory, command run, command shown in the table, preparation of a build from scratch)
     return {
-        "gradle": ("Gradle", args.upstream, args.gradle + " " + gradle_build, gradle_clean),
-        "jeka": ("JeKa", args.port, args.jeka + " project: pack -Djeka.parallel=false", jeka_clean),
-        # Build independent modules at the same time
+        "gradle": ("Gradle", args.upstream, args.gradle + " " + gradle_build,
+                   "./gradlew " + gradle_build, gradle_clean),
+        "jeka": ("JeKa", args.port, args.jeka + " project: pack -Djeka.parallel=false",
+                 "jeka project: pack -Djeka.parallel=false", jeka_clean),
+        "gradle-no-daemon": ("Gradle `--no-daemon`", args.upstream, args.gradle + " --no-daemon " + gradle_build,
+                             "./gradlew --no-daemon " + gradle_build, gradle_clean),
+        # Not in the default comparison: they build independent modules at the same time
         "gradle-parallel": ("Gradle `--parallel`", args.upstream, args.gradle + " --parallel " + gradle_build,
-                            gradle_clean),
+                            "./gradlew --parallel " + gradle_build, gradle_clean),
         "jeka-parallel": ("JeKa `--parallel`", args.port, args.jeka + " project: pack -Djeka.parallel=true",
-                          jeka_clean),
-        "gradle-no-daemon": ("Gradle `--no-daemon`", args.upstream,
-                             args.gradle + " --no-daemon " + gradle_build, gradle_clean),
+                          "jeka project: pack -Djeka.parallel=true", jeka_clean),
     }
 
 
@@ -67,7 +70,7 @@ def main():
     parser.add_argument("--gradle", required=True)
     parser.add_argument("--jeka", required=True)
     parser.add_argument("--runs", type=int, default=3)
-    parser.add_argument("--tools", default="gradle,jeka,gradle-parallel,jeka-parallel,gradle-no-daemon")
+    parser.add_argument("--tools", default="gradle,jeka,gradle-no-daemon")
     parser.add_argument("--scenarios", default="clean,no-change,one-edit")
     parser.add_argument("--markdown")
     args = parser.parse_args()
@@ -76,7 +79,7 @@ def main():
     scenario_keys = args.scenarios.split(",")
     medians = {}
     for key in tool_keys:
-        label, root, cmd, clean = all_tools[key]
+        label, root, cmd, shown, clean = all_tools[key]
         edited = os.path.join(root, EDITED)
         with open(edited) as f:
             original = f.read()
@@ -106,11 +109,13 @@ def main():
         # The Gradle daemon would keep its memory while the next tool is measured
         run(args.gradle + " --stop -q", args.upstream)
 
-    lines = ["| | " + " | ".join(all_tools[key][0] for key in tool_keys) + " |",
-             "|---|" + "---|" * len(tool_keys)]
-    for scenario in scenario_keys:
-        lines.append("| " + SCENARIOS[scenario] + " | "
-                     + " | ".join("%.1f s" % medians[(key, scenario)] for key in tool_keys) + " |")
+    # A row per tool, with its command line
+    lines = ["| | Command | " + " | ".join(SCENARIOS[scenario] for scenario in scenario_keys) + " |",
+             "|---|---|" + "---|" * len(scenario_keys)]
+    for key in tool_keys:
+        label, _, _, shown, _ = all_tools[key]
+        lines.append("| " + label + " | `" + shown + "` | "
+                     + " | ".join("%.1f s" % medians[(key, scenario)] for scenario in scenario_keys) + " |")
     table = "\n".join(lines)
     print(table)
     if args.markdown:

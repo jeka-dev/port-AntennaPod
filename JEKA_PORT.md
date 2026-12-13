@@ -138,45 +138,51 @@ The JeKa files were first generated from the Gradle files by a script, then comp
 
 ## Benchmark
 
-Building the debug APK of the `free` flavor, with all its modules: Gradle (`./gradlew :app:assembleFreeDebug` on the
-upstream commit) against JeKa (`jeka project: pack` on this branch).
+Building the debug APK of the `free` flavor, with all its modules: Gradle on the upstream commit, against JeKa on
+this branch. Each row gives the command run, from the root of the project.
 
 On GitHub Actions, `ubuntu-latest` (4 CPUs, Intel Xeon 6975P-C, 15 GB), run
 [49149828086](https://github.com/jeka-dev/port-AntennaPod/actions/runs/49149828086):
 
-| | Gradle | JeKa | Gradle `--parallel` | JeKa `--parallel` | Gradle `--no-daemon` |
-|---|---|---|---|---|---|
-| Build from scratch | 21.4 s | 17.8 s | 17.6 s | 15.9 s | 46.2 s |
-| Build again, nothing changed | 3.0 s | 1.4 s | 2.7 s | 1.3 s | 15.9 s |
-| Build after editing a Java file of `ui/common`, used by most modules | 2.6 s | 2.4 s | 2.4 s | 2.3 s | 17.2 s |
+| | Command | From scratch | Nothing changed | One Java file of `ui/common` edited |
+|---|---|---|---|---|
+| Gradle | `./gradlew :app:assembleFreeDebug -q` | 21.4 s | 3.0 s | 2.6 s |
+| JeKa | `jeka project: pack -Djeka.parallel=false` | 17.8 s | 1.4 s | 2.4 s |
+| Gradle `--no-daemon` | `./gradlew --no-daemon :app:assembleFreeDebug -q` | 46.2 s | 15.9 s | 17.2 s |
 
 On an Apple M4 Pro (14 cores, 48 GB), macOS 26.6, busy with other work during the runs (load average 3 to 12, the
 builds measured included): the runs vary more, as Gradle's from scratch, from 29.6 s to 40.8 s.
 
-| | Gradle | JeKa | Gradle `--parallel` | JeKa `--parallel` | Gradle `--no-daemon` |
-|---|---|---|---|---|---|
-| Build from scratch | 35.6 s | 35.4 s | 28.1 s | 35.9 s | 95.5 s |
-| Build again, nothing changed | 5.4 s | 3.7 s | 4.3 s | 4.2 s | 33.7 s |
-| Build after editing a Java file of `ui/common`, used by most modules | 5.6 s | 6.7 s | 4.8 s | 7.0 s | 34.1 s |
+| | Command | From scratch | Nothing changed | One Java file of `ui/common` edited |
+|---|---|---|---|---|
+| Gradle | `./gradlew :app:assembleFreeDebug -q` | 35.6 s | 5.4 s | 5.6 s |
+| JeKa | `jeka project: pack -Djeka.parallel=false` | 35.4 s | 3.7 s | 6.7 s |
+| Gradle `--no-daemon` | `./gradlew --no-daemon :app:assembleFreeDebug -q` | 95.5 s | 33.7 s | 34.1 s |
 
-How it was measured: [`bench/benchmark.py`](bench/benchmark.py), median of 3 runs after a warm-up, dependencies
-already downloaded, JDK 21 for both, JeKa master `1b98c04` (0.11.80 and the faster injection of KBean properties) and
-the Android plugin `018bee3`. "From scratch" deletes the build
-outputs, not the caches in the user home (Gradle's transforms, JeKa's dexed libraries and `R` classes). JeKa also
-packs an AAR for each library, which Gradle doesn't do to build the app.
+Before each measured build:
+
+- **From scratch:** `./gradlew clean -q` for Gradle; every `jeka-output` folder deleted for JeKa. The caches in the
+  user home are kept (Gradle's transforms, JeKa's dexed libraries and `R` classes), as are the dependencies,
+  downloaded once.
+- **Nothing changed:** nothing, right after the previous build.
+- **One Java file edited:** a comment line added at the end of
+  `ui/common/src/main/java/de/danoeh/antennapod/ui/common/ToolbarActivity.java`, a class used by most modules.
+
+How it was measured: [`bench/benchmark.py`](bench/benchmark.py), median of 3 runs after a warm-up, JDK 21 for both,
+JeKa master `1b98c04` (0.11.80 and the faster injection of KBean properties) and the Android plugin `018bee3`. JeKa
+also packs an AAR for each library, which Gradle doesn't do to build the app.
 
 - **Gradle** runs with its daemon, warmed up by the previous runs: what a developer gets after the first build of the
-  day. Without `--parallel`, it builds the modules one after the other, as the upstream project configures it
-  (the Android Gradle plugin still spreads part of its work over worker threads).
-- **JeKa** has no daemon: each build starts a new JVM. Without `--parallel` (`-Djeka.parallel=false`), it builds the
-  modules one after the other; with it, the default of this port, it builds independent modules at the same time.
-  With nothing changed, it reads the classpaths of the modules from its cache instead of resolving their dependencies
-  again.
+  day. It builds the modules one after the other, as the upstream project configures it, without
+  `org.gradle.parallel` (the Android Gradle plugin still spreads part of its work over worker threads).
+- **JeKa** has no daemon: each build starts a new JVM. `-Djeka.parallel=false` builds the modules one after the
+  other too, instead of the default of this port, which builds independent modules at the same time. With nothing
+  changed, it reads the classpaths of the modules from its cache instead of resolving their dependencies again.
 - **Gradle `--no-daemon`** starts a new JVM for each build, as JeKa does, and as CI builds often do: it configures
   the 36 modules again and runs without the JIT warm-up of the daemon.
 
 Both run `aapt2` as daemons, rather than a process per resource compilation or link. The Gradle daemon is stopped
-before the next column is measured.
+before the next tool is measured.
 
 Where JeKa's time goes ([`jeka-profile.yml`](.github/workflows/jeka-profile.yml), async-profiler): each build starts a
 cold JVM, which spends most of its CPU compiling its own code (JIT), about 60 % from scratch, and runs javac and D8
