@@ -10,6 +10,9 @@ on:
       plugin-ref:
         description: Branch, tag or commit of jeka-dev/android-plugin
         default: main
+      jeka-version:
+        description: JeKa version, or 'master' to build it from source; empty for the version of jeka.properties
+        default: ""
       compare-ref:
         description: Optional second ref of the plugin, measured on the same runner, alternating with plugin-ref
         default: ""
@@ -44,10 +47,24 @@ jobs:
         distribution: temurin
         java-version: 21
 
-    # The JeKa version of the port's jeka.properties, from Maven Central
+    # The JeKa version of the port's jeka.properties from Maven Central, unless another one is given
     - name: Install JeKa
       run: |
-        version=$(sed -n 's/^jeka.version=//p' port/jeka.properties)
+        version="${{ inputs.jeka-version }}"
+        [ -n "$version" ] || version=$(sed -n 's/^jeka.version=//p' port/jeka.properties)
+        if [ "$version" = master ]; then
+          git clone --quiet --depth 1 https://github.com/jeka-dev/jeka.git "$RUNNER_TEMP/jeka-src"
+          cd "$RUNNER_TEMP/jeka-src"
+          echo "JeKa master $(git rev-parse --short HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Maven Central may answer HTTP 429 to the shared runners: retried
+          for attempt in 1 2 3 4; do
+            bash bootstrap.sh project: pack && break
+            [ $attempt = 4 ] && exit 1
+            sleep 60
+          done
+          echo "JEKA=$RUNNER_TEMP/jeka-src/core/jeka-output/distrib/bin/jeka" >> "$GITHUB_ENV"
+          exit 0
+        fi
         url=https://repo.maven.apache.org/maven2/dev/jeka/jeka-core/$version/jeka-core-$version-distrib.zip
         for attempt in 1 2 3; do curl -sSfL -o "$RUNNER_TEMP/jeka.zip" "$url" && break; sleep 30; done
         unzip -q "$RUNNER_TEMP/jeka.zip" -d "$RUNNER_TEMP/jeka"
