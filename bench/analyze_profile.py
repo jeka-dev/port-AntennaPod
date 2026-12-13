@@ -22,13 +22,18 @@ GROUPS = [
 ]
 
 
-def thread_group(name):
-    name = re.sub(r"\s*tid=\d+", "", name).strip("[]")
-    for prefix, group in [("C1 CompilerThread", "JIT C1"), ("C2 CompilerThread", "JIT C2"), ("GC ", "GC"),
-                          ("G1 ", "GC"), ("VM Thread", "VM"), ("ForkJoinPool", "fork-join pool")]:
+def thread_group(frames):
+    """The group of the thread of a stack: by its frames for the JIT compilers, whose extra threads end before the
+    profile is written and lose their name, else by its name, truncated to 15 characters by Linux."""
+    if any(frame.startswith("CompileBroker::") for frame in frames):
+        return "JIT C2" if any(frame.startswith("C2Compiler::") for frame in frames) else "JIT C1"
+    name = re.sub(r"\s*tid=\d+", "", frames[0]).strip("[]")
+    if name == "DestroyJavaVM":  # the main thread, renamed when main() returns
+        return "main"
+    for prefix, group in [("GC Thread", "GC"), ("G1 ", "GC"), ("VM Thread", "VM"), ("ForkJoinPool", "fork-join pool")]:
         if name.startswith(prefix):
             return group
-    return re.sub(r"[-#]?\d+$", "", name)
+    return re.sub(r"[-#]?\d+$", "", name) or "other (ended)"
 
 
 def main():
@@ -45,7 +50,7 @@ def main():
                     continue
                 count = int(count)
                 frames = stack.split(";")
-                group = thread_group(frames[0])
+                group = thread_group(frames)
                 threads[group] += count
                 if group != "main":
                     continue

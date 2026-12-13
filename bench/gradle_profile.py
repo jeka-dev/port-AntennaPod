@@ -25,9 +25,9 @@ def main():
         print("%-26s %7.1f s" % (label, seconds(value)))
     tasks = collections.Counter()
     counts = collections.Counter()
-    for path, duration in re.findall(r"<td>(:[^<]*)</td>\s*<td class=\"numeric\">([^<]*)</td>", html):
-        if path.count(":") < 2:  # project rows, as ':app', not tasks
-            continue
+    tasks_section = html[html.index("<h2>Task Execution</h2>"):]
+    for path, duration in re.findall(r"<td class=\"indentPath\">(:[^<]*)</td>\s*<td class=\"numeric\">([^<]*)</td>",
+                                     tasks_section):
         name = path.rsplit(":", 1)[1]
         tasks[name] += seconds(duration)
         counts[name] += 1
