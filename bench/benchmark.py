@@ -3,8 +3,8 @@ checkout, and with JeKa, on this branch, in three scenarios: from scratch, nothi
 Prints the median of the runs after a warm-up, and writes a Markdown table.
 
 Usage: python3 bench/benchmark.py --upstream <dir> --port <dir> --gradle <command> --jeka <command>
-           [--runs 3] [--tools gradle,jeka,gradle-no-daemon] [--scenarios clean,no-change,one-edit]
-           [--markdown <file>]
+           [--runs 3] [--tools gradle,jeka,gradle-parallel,jeka-parallel,gradle-no-daemon]
+           [--scenarios clean,no-change,one-edit] [--markdown <file>]
 
 --gradle and --jeka are the commands running the tools from their directory, as './gradlew' and 'jeka'.
 """
@@ -50,11 +50,13 @@ def tools(args):
     return {
         "gradle": ("Gradle", args.upstream, args.gradle + " " + gradle_build, gradle_clean),
         "jeka": ("JeKa", args.port, args.jeka + " project: pack -Djeka.parallel=false", jeka_clean),
-        "gradle-no-daemon": ("Gradle `--no-daemon`", args.upstream,
-                             args.gradle + " --no-daemon " + gradle_build, gradle_clean),
-        # Not part of the default comparison: builds independent modules at the same time
+        # Build independent modules at the same time
+        "gradle-parallel": ("Gradle `--parallel`", args.upstream, args.gradle + " --parallel " + gradle_build,
+                            gradle_clean),
         "jeka-parallel": ("JeKa `--parallel`", args.port, args.jeka + " project: pack -Djeka.parallel=true",
                           jeka_clean),
+        "gradle-no-daemon": ("Gradle `--no-daemon`", args.upstream,
+                             args.gradle + " --no-daemon " + gradle_build, gradle_clean),
     }
 
 
@@ -65,7 +67,7 @@ def main():
     parser.add_argument("--gradle", required=True)
     parser.add_argument("--jeka", required=True)
     parser.add_argument("--runs", type=int, default=3)
-    parser.add_argument("--tools", default="gradle,jeka,gradle-no-daemon")
+    parser.add_argument("--tools", default="gradle,jeka,gradle-parallel,jeka-parallel,gradle-no-daemon")
     parser.add_argument("--scenarios", default="clean,no-change,one-edit")
     parser.add_argument("--markdown")
     args = parser.parse_args()
