@@ -5,7 +5,7 @@ This is [AntennaPod](https://github.com/AntennaPod/AntennaPod), the open-source 
 
 It's a real-world test: 36 modules (an app and 35 Android libraries), product flavors, View Binding, annotation
 processors, R8, Lint, Checkstyle, SpotBugs, unit and instrumented tests. The app built by JeKa runs, its instrumented
-tests pass, and JeKa builds it in 1.3 to 2.2 times the time Gradle takes (see the [benchmark](#benchmark)).
+tests pass, and JeKa builds it in 1.1 to 2.2 times the time Gradle takes (see the [benchmark](#benchmark)).
 
 This branch has no Gradle file anymore. The Gradle build is the one of the upstream commit
 [`69ed9d1`](https://github.com/AntennaPod/AntennaPod/tree/69ed9d1822056030546153aca978a64567703164) (Gradle 9.3.1,
@@ -60,6 +60,9 @@ jeka project: pack -D@android.flavor=play     # the play flavor (Google Play ser
 jeka project: pack -D@android.buildType=RELEASE   # release build: R8, resource shrinking (see "Release" below)
 ```
 
+The modules are built in parallel, each one once the modules it depends on are built (`jeka.parallel=true` in the
+root `jeka.properties`). Add `-Djeka.parallel=false` to build them one after the other, as to read the log in order.
+
 **Run on a device**
 
 ```shell
@@ -113,7 +116,7 @@ jeka android: variants  # the flavors and build types of the app
 
 | File | What it holds |
 |---|---|
-| `jeka.properties` (root) | The list of modules, and what all of them share: SDK levels, Java 21, View Binding, `BuildConfig`, flavors, languages kept, Lint and javac options. |
+| `jeka.properties` (root) | The list of modules, the parallel build, and what all of them share: SDK levels, Java 21, View Binding, `BuildConfig`, flavors, languages kept, Lint and javac options. |
 | `<module>/jeka.properties` | The namespace of the module, and its own options (Lint checks, `BuildConfig` fields...). |
 | `<module>/jeka.project.deps` | The dependencies of the module: other modules (`../model`), libraries, annotation processors, test libraries. |
 | `app/jeka.properties` | Application id, version, build types, dependencies of the `play` flavor, instrumented test dependencies. |
@@ -142,23 +145,27 @@ The JeKa files were first generated from the Gradle files by a script, then comp
 Building the debug APK of the `free` flavor, with all its modules: Gradle (`./gradlew :app:assembleFreeDebug` on the
 upstream commit) against JeKa (`jeka project: pack` on this branch).
 
-| | Gradle | JeKa |
-|---|---|---|
-| Build from scratch | 41.7 s | 54.7 s |
-| Build again, nothing changed | 4.8 s | 8.2 s |
-| Build after editing a Java file of `ui/common`, used by most modules | 5.0 s | 11.0 s |
+| | Gradle | Gradle `--parallel` | JeKa | JeKa, modules one after the other |
+|---|---|---|---|---|
+| Build from scratch | 33.0 s | 30.0 s | 36.4 s | 56.4 s |
+| Build again, nothing changed | 5.2 s | 5.4 s | 7.2 s | 8.2 s |
+| Build after editing a Java file of `ui/common`, used by most modules | 5.2 s | 4.6 s | 10.0 s | 10.9 s |
 
 How it was measured: median of 3 runs after a warm-up, dependencies already downloaded, Gradle daemon running (JeKa
 has no daemon), JDK 21 for both, on an Apple M4 Pro (14 cores, 48 GB) with macOS 26.6. "From scratch" deletes the
 build outputs, not the caches in the user home (Gradle's transforms, JeKa's dexed libraries). JeKa also packs an AAR
-for each library, which Gradle doesn't do to build the app. Gradle's build from scratch varies most from one session to
-another: between 33 s and 44 s on the same machine, while JeKa's stays around 55 s.
+for each library, which Gradle doesn't do to build the app. The first Gradle column runs as the upstream project configures
+it, without `org.gradle.parallel`: one task at a time, while the Android Gradle plugin spreads part of its work over
+worker threads. The second one runs the tasks of independent modules at the same time, as JeKa does. The last column
+is JeKa with `-Djeka.parallel=false`. Gradle's build from scratch varies most from one session to another: between
+33 s and 44 s on the same machine, while JeKa's sequential one stays around 55 s.
 
 ## The JeKa features this port needed
 
 Porting AntennaPod found gaps in JeKa and its Android plugin, now fixed. In case you port another app, here is what
 this one relies on:
 
+- the parallel build of the modules (`jeka.parallel`), each one once the modules it depends on are built;
 - the `R` class of each library declares the resources of its dependencies (`@android.transitiveRClass=true`, as
   `android.nonTransitiveRClass=false` in Gradle);
 - flavors in libraries, with modules as flavor dependencies;
