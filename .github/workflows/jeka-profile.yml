@@ -1,0 +1,129 @@
+# Profiles a build from scratch of the debug APK, with Gradle (warm daemon) and with JeKa: wall and machine CPU time
+# of each, Gradle's task durations (--profile), and JeKa's threads and methods (async-profiler). Run it from the
+# Actions tab; the reports are in the artifact of the run.
+
+name: JeKa profile
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin-ref:
+        description: Branch, tag or commit of jeka-dev/android-plugin
+        default: main
+
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        path: port
+
+    - name: Check out the upstream commit built by Gradle
+      run: |
+        git clone --quiet https://github.com/AntennaPod/AntennaPod.git upstream
+        cd upstream
+        git checkout --quiet 69ed9d1822056030546153aca978a64567703164
+        echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: 21
+
+    - name: Build JeKa from master
+      run: |
+        git clone --depth 1 https://github.com/jeka-dev/jeka.git "$RUNNER_TEMP/jeka"
+        cd "$RUNNER_TEMP/jeka"
+        echo "JeKa master: $(git rev-parse HEAD)"
+        # Maven Central may answer HTTP 429 to the shared runners: retried
+        for attempt in 1 2 3 4; do
+          bash bootstrap.sh project: pack && break
+          [ $attempt = 4 ] && exit 1
+          sleep 60
+        done
+        echo "JEKA=$RUNNER_TEMP/jeka/core/jeka-output/distrib/bin/jeka" >> "$GITHUB_ENV"
+
+    # The port uses dev.jeka:android-plugin:main-SNAPSHOT from the local JeKa repository
+    - name: Build the Android plugin
+      run: |
+        git clone --quiet https://github.com/jeka-dev/android-plugin.git "$RUNNER_TEMP/plugin"
+        cd "$RUNNER_TEMP/plugin"
+        git checkout --quiet "${{ inputs.plugin-ref }}"
+        echo "Android plugin ${{ inputs.plugin-ref }}: $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+        git checkout --quiet -B main  # published as main-SNAPSHOT
+        for attempt in 1 2 3; do
+          $JEKA -Djeka.version=. base: pack maven: publishLocal && break
+          [ $attempt = 3 ] && exit 1
+          sleep 60
+        done
+        ls ~/.jeka/maven-publish-dir/dev/jeka/android-plugin/main-SNAPSHOT
+
+    - name: Machine and async-profiler
+      run: |
+        echo "Runner: $(nproc) CPUs ($(lscpu | sed -n 's/^Model name: *//p')), $(free -g | awk '/Mem:/ {print $2}') GB" \
+          | tee -a "$GITHUB_STEP_SUMMARY"
+        curl -sSL https://github.com/async-profiler/async-profiler/releases/download/v4.0/async-profiler-4.0-linux-x64.tar.gz \
+          | tar xz -C "$RUNNER_TEMP"
+        echo "ASPROF_LIB=$(ls $RUNNER_TEMP/async-profiler-*/lib/libasyncProfiler.so)" >> "$GITHUB_ENV"
+
+    - name: Warm up
+      run: |
+        # Downloads the dependencies of both builds, and warms the Gradle daemon up with two builds
+        cd upstream
+        ./gradlew :app:assembleFreeDebug -q && ./gradlew clean -q
+        ./gradlew :app:assembleFreeDebug -q && ./gradlew clean -q
+        cd ../port
+        JP="$JEKA -Djeka.version=. -D@android.sdkHome=$ANDROID_HOME project: pack -Djeka.parallel=false"
+        $JP > /dev/null || (sleep 60 && $JP)
+
+    - name: Profile
+      run: |
+        set -o pipefail
+        M="python3 $GITHUB_WORKSPACE/port/bench/measure.py"
+        OUT="$RUNNER_TEMP/profile" && mkdir -p "$OUT"
+        cd upstream
+        for i in 1 2; do
+          $M "gradle $i" "./gradlew :app:assembleFreeDebug -q" | tee -a "$OUT/measures.txt"
+          ./gradlew clean -q
+        done
+        $M "gradle --profile" "./gradlew :app:assembleFreeDebug -q --profile" | tee -a "$OUT/measures.txt"
+        cp build/reports/profile/*.html "$OUT/gradle-profile.html"
+        ./gradlew --stop -q
+        cd ../port
+        JP="$JEKA -Djeka.version=. -D@android.sdkHome=$ANDROID_HOME project: pack -Djeka.parallel=false"
+        clean() { find . -name jeka-output -type d -prune -exec rm -rf {} +; }
+        for i in 1 2; do
+          clean
+          $M "jeka $i" "$JP > $OUT/jeka-$i.log 2>&1" | tee -a "$OUT/measures.txt"
+        done
+        # CPU of all the threads (itimer: perf events are not allowed on the runners), then wall clock
+        for event in itimer wall; do
+          clean
+          JAVA_TOOL_OPTIONS="-agentpath:$ASPROF_LIB=start,event=$event,interval=5000000,threads,collapsed,file=$OUT/jeka-$event-%p.collapsed" \
+            $M "jeka $event profile" "$JP > $OUT/jeka-$event.log 2>&1" | tee -a "$OUT/measures.txt"
+        done
+
+    - name: Report
+      if: always()
+      run: |
+        OUT="$RUNNER_TEMP/profile"
+        {
+          echo '```'
+          cat "$OUT/measures.txt"
+          echo
+          python3 port/bench/gradle_profile.py "$OUT/gradle-profile.html"
+          for event in itimer wall; do
+            echo
+            echo "== JeKa, async-profiler $event"
+            python3 port/bench/analyze_profile.py 5 "$OUT"/jeka-$event-*.collapsed
+          done
+          echo '```'
+        } | tee "$OUT/report.txt" >> "$GITHUB_STEP_SUMMARY"
+
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: profile
+        path: ${{ runner.temp }}/profile
