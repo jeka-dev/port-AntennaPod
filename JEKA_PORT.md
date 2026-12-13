@@ -54,8 +54,8 @@ jeka project: pack -D@android.flavor=play     # the play flavor (Google Play ser
 jeka project: pack -D@android.buildType=RELEASE   # release build: R8, resource shrinking (see "Release" below)
 ```
 
-The modules are built in parallel, each one once the modules it depends on are built (`jeka.parallel=true` in the
-root `jeka.properties`). Add `-Djeka.parallel=false` to build them one after the other, as to read the log in order.
+The modules are built one after the other, in the order of their dependencies. Add `--parallel` to build independent
+modules at the same time, each one once the modules it depends on are built.
 
 **Run on a device**
 
@@ -110,7 +110,7 @@ jeka android: variants  # the flavors and build types of the app
 
 | File | What it holds |
 |---|---|
-| `jeka.properties` (root) | The list of modules, the parallel build, and what all of them share: SDK levels, Java 21, View Binding, `BuildConfig`, flavors, languages kept, Lint and javac options. |
+| `jeka.properties` (root) | The list of modules, and what all of them share: SDK levels, Java 21, View Binding, `BuildConfig`, flavors, languages kept, Lint and javac options. |
 | `<module>/jeka.properties` | The namespace of the module, and its own options (Lint checks, `BuildConfig` fields...). |
 | `<module>/jeka.project.deps` | The dependencies of the module: other modules (`../model`), libraries, annotation processors, test libraries. |
 | `app/jeka.properties` | Application id, version, build types, dependencies of the `play` flavor, instrumented test dependencies. |
@@ -147,7 +147,7 @@ On GitHub Actions, `ubuntu-latest` (4 CPUs, Intel Xeon 6975P-C, 15 GB), run
 | | Command | From scratch | Nothing changed | One Java file of `ui/common` edited |
 |---|---|---|---|---|
 | Gradle | `./gradlew :app:assembleFreeDebug -q` | 21.4 s | 3.0 s | 2.6 s |
-| JeKa | `jeka project: pack -Djeka.parallel=false` | 17.8 s | 1.4 s | 2.4 s |
+| JeKa | `jeka project: pack` | 17.8 s | 1.4 s | 2.4 s |
 | Gradle `--no-daemon` | `./gradlew --no-daemon :app:assembleFreeDebug -q` | 46.2 s | 15.9 s | 17.2 s |
 
 On an Apple M4 Pro (14 cores, 48 GB), macOS 26.6, busy with other work during the runs (load average 3 to 12, the
@@ -156,7 +156,7 @@ builds measured included): the runs vary more, as Gradle's from scratch, from 29
 | | Command | From scratch | Nothing changed | One Java file of `ui/common` edited |
 |---|---|---|---|---|
 | Gradle | `./gradlew :app:assembleFreeDebug -q` | 35.6 s | 5.4 s | 5.6 s |
-| JeKa | `jeka project: pack -Djeka.parallel=false` | 35.4 s | 3.7 s | 6.7 s |
+| JeKa | `jeka project: pack` | 35.4 s | 3.7 s | 6.7 s |
 | Gradle `--no-daemon` | `./gradlew --no-daemon :app:assembleFreeDebug -q` | 95.5 s | 33.7 s | 34.1 s |
 
 Before each measured build:
@@ -175,9 +175,9 @@ also packs an AAR for each library, which Gradle doesn't do to build the app.
 - **Gradle** runs with its daemon, warmed up by the previous runs: what a developer gets after the first build of the
   day. It builds the modules one after the other, as the upstream project configures it, without
   `org.gradle.parallel` (the Android Gradle plugin still spreads part of its work over worker threads).
-- **JeKa** has no daemon: each build starts a new JVM. `-Djeka.parallel=false` builds the modules one after the
-  other too, instead of the default of this port, which builds independent modules at the same time. With nothing
-  changed, it reads the classpaths of the modules from its cache instead of resolving their dependencies again.
+- **JeKa** has no daemon: each build starts a new JVM. It builds the modules one after the other too (without
+  `--parallel`). With nothing changed, it reads the classpaths of the modules from its cache instead of resolving
+  their dependencies again.
 - **Gradle `--no-daemon`** starts a new JVM for each build, as JeKa does, and as CI builds often do: it configures
   the 36 modules again and runs without the JIT warm-up of the daemon.
 
@@ -199,7 +199,7 @@ most changes of the plugin do.
 Porting AntennaPod found gaps in JeKa and its Android plugin, now fixed. In case you port another app, here is what
 this one relies on:
 
-- the parallel build of the modules (`jeka.parallel`), each one once the modules it depends on are built, with one
+- the parallel build of the modules (`--parallel`), each one once the modules it depends on are built, with one
   download of each Android SDK package when several modules need it at the same time;
 - the classpaths of the modules read from JeKa's cache when their dependencies haven't changed;
 - `aapt2` run as daemons, one per module built at the same time, instead of 105 processes;

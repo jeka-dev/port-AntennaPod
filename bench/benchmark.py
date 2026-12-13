@@ -51,15 +51,14 @@ def tools(args):
     return {
         "gradle": ("Gradle", args.upstream, args.gradle + " " + gradle_build,
                    "./gradlew " + gradle_build, gradle_clean),
-        "jeka": ("JeKa", args.port, args.jeka + " project: pack -Djeka.parallel=false",
-                 "jeka project: pack -Djeka.parallel=false", jeka_clean),
+        "jeka": ("JeKa", args.port, args.jeka + " project: pack", "jeka project: pack", jeka_clean),
         "gradle-no-daemon": ("Gradle `--no-daemon`", args.upstream, args.gradle + " --no-daemon " + gradle_build,
                              "./gradlew --no-daemon " + gradle_build, gradle_clean),
         # Not in the default comparison: they build independent modules at the same time
         "gradle-parallel": ("Gradle `--parallel`", args.upstream, args.gradle + " --parallel " + gradle_build,
                             "./gradlew --parallel " + gradle_build, gradle_clean),
-        "jeka-parallel": ("JeKa `--parallel`", args.port, args.jeka + " project: pack -Djeka.parallel=true",
-                          "jeka project: pack -Djeka.parallel=true", jeka_clean),
+        "jeka-parallel": ("JeKa `--parallel`", args.port, args.jeka + " project: pack --parallel",
+                          "jeka project: pack --parallel", jeka_clean),
     }
 
 
