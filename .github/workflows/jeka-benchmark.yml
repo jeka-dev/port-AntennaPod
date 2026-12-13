@@ -7,8 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       plugin-ref:
-        description: Branch or tag of jeka-dev/android-plugin
+        description: Branch, tag or commit of jeka-dev/android-plugin
         default: main
+      compare-ref:
+        description: Optional second ref of the plugin, measured on the same runner, alternating with plugin-ref
+        default: ""
       runs:
         description: Runs per scenario, after a warm-up
         default: "3"
@@ -56,39 +59,69 @@ jobs:
     # The port uses dev.jeka:android-plugin:main-SNAPSHOT from the local JeKa repository
     - name: Build the Android plugin
       run: |
-        git clone https://github.com/jeka-dev/android-plugin.git --branch "${{ inputs.plugin-ref }}" "$RUNNER_TEMP/plugin"
-        cd "$RUNNER_TEMP/plugin"
-        echo "Android plugin ${{ inputs.plugin-ref }}: $(git rev-parse HEAD)"
-        for attempt in 1 2 3; do
-          $JEKA -Djeka.version=. base: pack maven: publishLocal && break
-          [ $attempt = 3 ] && exit 1
-          sleep 60
-        done
-        # Published as <branch>-SNAPSHOT: copied as main-SNAPSHOT
-        cd ~/.jeka/maven-publish-dir/dev/jeka/android-plugin
-        version="$(echo "${{ inputs.plugin-ref }}" | tr '/' '-')-SNAPSHOT"
-        if [ "$version" != main-SNAPSHOT ]; then
-          mkdir -p main-SNAPSHOT
-          sed "s#<version>$version</version>#<version>main-SNAPSHOT</version>#" "$version/android-plugin-$version.pom" \
-            > main-SNAPSHOT/android-plugin-main-SNAPSHOT.pom
-          cp "$version/android-plugin-$version.jar" main-SNAPSHOT/android-plugin-main-SNAPSHOT.jar
-        fi
-        ls main-SNAPSHOT
+        D=~/.jeka/maven-publish-dir/dev/jeka/android-plugin
+        mkdir -p "$RUNNER_TEMP/jars"
+        build() {  # <ref> <name>: builds the plugin at this ref into $RUNNER_TEMP/jars/<name>.jar
+          rm -rf "$RUNNER_TEMP/plugin"
+          git clone --quiet https://github.com/jeka-dev/android-plugin.git "$RUNNER_TEMP/plugin"
+          (cd "$RUNNER_TEMP/plugin" && git checkout --quiet "$1" && echo "Android plugin $1: $(git rev-parse HEAD)" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+           for attempt in 1 2 3; do
+             $JEKA -Djeka.version=. base: pack maven: publishLocal && break
+             [ $attempt = 3 ] && exit 1
+             sleep 60
+           done) || exit 1
+          published=$(ls -td $D/*/ | head -1)
+          cp "$published"/android-plugin-*-SNAPSHOT.jar "$RUNNER_TEMP/jars/$2.jar" 2>/dev/null \
+            || cp $(ls "$published"/*.jar | grep -v -e sources -e javadoc) "$RUNNER_TEMP/jars/$2.jar"
+          pom=$(ls "$published"/*.pom)
+        }
+        build "${{ inputs.plugin-ref }}" a
+        mkdir -p $D/main-SNAPSHOT
+        [ "$pom" = "$D/main-SNAPSHOT/android-plugin-main-SNAPSHOT.pom" ] \
+          || sed "s#<version>[^<]*-SNAPSHOT</version>#<version>main-SNAPSHOT</version>#" "$pom" \
+               > $D/main-SNAPSHOT/android-plugin-main-SNAPSHOT.pom
+        if [ -n "${{ inputs.compare-ref }}" ]; then build "${{ inputs.compare-ref }}" b; fi
+        cp "$RUNNER_TEMP/jars/a.jar" $D/main-SNAPSHOT/android-plugin-main-SNAPSHOT.jar
+        ls -l "$RUNNER_TEMP/jars" $D/main-SNAPSHOT
 
     - name: Machine
       run: |
-        echo "Runner: $(nproc) CPUs, $(free -g | awk '/Mem:/ {print $2}') GB, $(lsb_release -ds), $(java -version 2>&1 | head -1)" \
-          | tee -a "$GITHUB_STEP_SUMMARY"
+        echo "Runner: $(nproc) CPUs ($(lscpu | sed -n 's/^Model name: *//p')), $(free -g | awk '/Mem:/ {print $2}') GB, \
+        $(lsb_release -ds), $(java -version 2>&1 | head -1)" | tee -a "$GITHUB_STEP_SUMMARY"
 
     - name: Benchmark
       run: |
-        echo "## Debug APK of AntennaPod, median of ${{ inputs.runs }} runs, plugin ${{ inputs.plugin-ref }}" \
-          >> "$GITHUB_STEP_SUMMARY"
+        set -o pipefail
         # Downloads the dependencies of both builds before measuring
         (cd upstream && ./gradlew :app:assembleFreeDebug -q && ./gradlew clean -q && ./gradlew --stop -q)
         JEKA_PORT="$JEKA -Djeka.version=. -D@android.sdkHome=$ANDROID_HOME"
         (cd port && ($JEKA_PORT project: pack || (sleep 60 && $JEKA_PORT project: pack)))
-        python3 port/bench/benchmark.py --upstream upstream --port port --runs "${{ inputs.runs }}" \
-          --tools "${{ inputs.tools }}" --scenarios "${{ inputs.scenarios }}" \
-          --gradle ./gradlew --jeka "$JEKA -Djeka.version=. -D@android.sdkHome=$ANDROID_HOME" \
-          --markdown "$GITHUB_STEP_SUMMARY"
+        BENCH="python3 port/bench/benchmark.py --upstream upstream --port port --gradle ./gradlew --jeka"
+        if [ -z "${{ inputs.compare-ref }}" ]; then
+          echo "## Debug APK of AntennaPod, median of ${{ inputs.runs }} runs" >> "$GITHUB_STEP_SUMMARY"
+          $BENCH "$JEKA_PORT" --runs "${{ inputs.runs }}" --tools "${{ inputs.tools }}" \
+            --scenarios "${{ inputs.scenarios }}" --markdown "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        # A/B: one run of each plugin at a time, so that both see the same state of the runner
+        D=~/.jeka/maven-publish-dir/dev/jeka/android-plugin/main-SNAPSHOT
+        for round in $(seq "${{ inputs.runs }}"); do
+          for plugin in a b; do
+            cp "$RUNNER_TEMP/jars/$plugin.jar" $D/android-plugin-main-SNAPSHOT.jar
+            $BENCH "$JEKA_PORT" --runs 1 --tools "${{ inputs.tools }}" --scenarios "${{ inputs.scenarios }}" \
+              | grep median | sed "s/^/$plugin /" | tee -a "$RUNNER_TEMP/ab.txt"
+          done
+        done
+        python3 - "$RUNNER_TEMP/ab.txt" "${{ inputs.plugin-ref }}" "${{ inputs.compare-ref }}" <<'PY' \
+          | tee -a "$GITHUB_STEP_SUMMARY"
+        import collections, statistics, sys
+        times = collections.defaultdict(list)
+        for line in open(sys.argv[1]):
+            plugin, scenario, tool, *rest = line.split()
+            times[(scenario, tool, plugin)].append(float(rest[-2]))
+        print("## A/B, median of the rounds\n\n| Scenario | Tool | %s | %s |\n|---|---|---|---|" % (sys.argv[2], sys.argv[3]))
+        for scenario, tool in dict.fromkeys((s, t) for s, t, _ in times):
+            print("| %s | %s | %s |" % (scenario, tool, " | ".join(
+                "%.1f s %s" % (statistics.median(times[(scenario, tool, p)]), times[(scenario, tool, p)]) for p in "ab")))
+        PY
