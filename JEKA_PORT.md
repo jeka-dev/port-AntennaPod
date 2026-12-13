@@ -5,8 +5,8 @@ This is [AntennaPod](https://github.com/AntennaPod/AntennaPod), the open-source 
 
 It's a real-world test: 36 modules (an app and 35 Android libraries), product flavors, View Binding, annotation
 processors, R8, Lint, Checkstyle, SpotBugs, unit and instrumented tests. The app built by JeKa runs, its instrumented
-tests pass, and JeKa builds it close to Gradle with its daemon, from 0.8 to 1.45 times its time (faster when nothing
-changed on GitHub Actions), and 2 to 7.6 times faster than Gradle without daemon (see the [benchmark](#benchmark)).
+tests pass, and JeKa builds it faster than Gradle with its daemon on GitHub Actions, in every case of the
+[benchmark](#benchmark), and from 2.6 to 11 times faster than Gradle without daemon.
 
 This branch has no Gradle file anymore. The Gradle build is the one of the upstream commit
 [`69ed9d1`](https://github.com/AntennaPod/AntennaPod/tree/69ed9d1822056030546153aca978a64567703164) (Gradle 9.3.1,
@@ -141,25 +141,27 @@ The JeKa files were first generated from the Gradle files by a script, then comp
 Building the debug APK of the `free` flavor, with all its modules: Gradle (`./gradlew :app:assembleFreeDebug` on the
 upstream commit) against JeKa (`jeka project: pack` on this branch).
 
-On an Apple M4 Pro (14 cores, 48 GB), macOS 26.6:
+On GitHub Actions, `ubuntu-latest` (4 CPUs, Intel Xeon 6975P-C, 15 GB), run
+[49149828086](https://github.com/jeka-dev/port-AntennaPod/actions/runs/49149828086):
 
 | | Gradle | JeKa | Gradle `--parallel` | JeKa `--parallel` | Gradle `--no-daemon` |
 |---|---|---|---|---|---|
-| Build from scratch | 32.0 s | 40.4 s | 27.7 s | 36.3 s | 86.1 s |
-| Build again, nothing changed | 4.0 s | 4.3 s | 3.7 s | 4.5 s | 30.2 s |
-| Build after editing a Java file of `ui/common`, used by most modules | 5.0 s | 6.9 s | 4.7 s | 6.8 s | 31.9 s |
+| Build from scratch | 21.4 s | 17.8 s | 17.6 s | 15.9 s | 46.2 s |
+| Build again, nothing changed | 3.0 s | 1.4 s | 2.7 s | 1.3 s | 15.9 s |
+| Build after editing a Java file of `ui/common`, used by most modules | 2.6 s | 2.4 s | 2.4 s | 2.3 s | 17.2 s |
 
-On GitHub Actions, `ubuntu-latest` (4 CPUs, AMD EPYC 7763, 15 GB), run
-[49141277043](https://github.com/jeka-dev/port-AntennaPod/actions/runs/49141277043):
+On an Apple M4 Pro (14 cores, 48 GB), macOS 26.6, busy with other work during the runs (load average 3 to 12, the
+builds measured included): the runs vary more, as Gradle's from scratch, from 29.6 s to 40.8 s.
 
 | | Gradle | JeKa | Gradle `--parallel` | JeKa `--parallel` | Gradle `--no-daemon` |
 |---|---|---|---|---|---|
-| Build from scratch | 26.4 s | 32.0 s | 24.6 s | 28.1 s | 63.9 s |
-| Build again, nothing changed | 3.7 s | 2.9 s | 3.1 s | 2.7 s | 22.0 s |
-| Build after editing a Java file of `ui/common`, used by most modules | 3.4 s | 4.2 s | 3.0 s | 3.9 s | 22.6 s |
+| Build from scratch | 35.6 s | 35.4 s | 28.1 s | 35.9 s | 95.5 s |
+| Build again, nothing changed | 5.4 s | 3.7 s | 4.3 s | 4.2 s | 33.7 s |
+| Build after editing a Java file of `ui/common`, used by most modules | 5.6 s | 6.7 s | 4.8 s | 7.0 s | 34.1 s |
 
 How it was measured: [`bench/benchmark.py`](bench/benchmark.py), median of 3 runs after a warm-up, dependencies
-already downloaded, JDK 21 for both, JeKa 0.11.80 and the Android plugin `6e330e9`. "From scratch" deletes the build
+already downloaded, JDK 21 for both, JeKa master `1b98c04` (0.11.80 and the faster injection of KBean properties) and
+the Android plugin `018bee3`. "From scratch" deletes the build
 outputs, not the caches in the user home (Gradle's transforms, JeKa's dexed libraries and `R` classes). JeKa also
 packs an AAR for each library, which Gradle doesn't do to build the app.
 
@@ -174,8 +176,7 @@ packs an AAR for each library, which Gradle doesn't do to build the app.
   the 36 modules again and runs without the JIT warm-up of the daemon.
 
 Both run `aapt2` as daemons, rather than a process per resource compilation or link. The Gradle daemon is stopped
-before the next column is measured. On the Mac, the load average was 3.6 to 6.7 during the runs (other work on the
-machine): Gradle's runs varied the most, from 24 s to 32 s from scratch.
+before the next column is measured.
 
 Where JeKa's time goes ([`jeka-profile.yml`](.github/workflows/jeka-profile.yml), async-profiler): each build starts a
 cold JVM, which spends most of its CPU compiling its own code (JIT), about 60 % from scratch, and runs javac and D8
@@ -200,6 +201,8 @@ this one relies on:
   catches unresolved references) and compress their archives with the fastest level;
 - the `R` classes of each AAR dependency generated once for all the modules, and the resolution cache kept in builds
   from scratch;
+- the `R.txt` of libraries read from their resource files in debug builds, without `aapt2 link`, the AAR of a library
+  created only when its content changes, and the dex of the app's `R` classes cached;
 - the `R` class of each library declares the resources of its dependencies (`@android.transitiveRClass=true`, as
   `android.nonTransitiveRClass=false` in Gradle);
 - flavors in libraries, with modules as flavor dependencies;
