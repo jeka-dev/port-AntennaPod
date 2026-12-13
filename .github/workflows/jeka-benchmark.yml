@@ -20,8 +20,8 @@ on:
         description: Runs per scenario, after a warm-up
         default: "3"
       tools:
-        description: Among gradle, jeka, gradle-no-daemon, and gradle-parallel, jeka-parallel
-        default: gradle,jeka,gradle-no-daemon
+        description: Among gradle, jeka, gradle-no-daemon, gradle-test, jeka-test, gradle-no-daemon-test, gradle-parallel, jeka-parallel
+        default: gradle,jeka,gradle-no-daemon,gradle-test,jeka-test,gradle-no-daemon-test
       scenarios:
         description: Among clean, no-change, one-edit
         default: clean,no-change,one-edit
@@ -29,7 +29,7 @@ on:
 jobs:
   benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 340
     steps:
     - uses: actions/checkout@v4
       with:
