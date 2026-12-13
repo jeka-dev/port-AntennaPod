@@ -5,7 +5,8 @@ This is [AntennaPod](https://github.com/AntennaPod/AntennaPod), the open-source 
 
 It's a real-world test: 36 modules (an app and 35 Android libraries), product flavors, View Binding, annotation
 processors, R8, Lint, Checkstyle, SpotBugs, unit and instrumented tests. The app built by JeKa runs, its instrumented
-tests pass, and JeKa builds it in 1.1 to 2.2 times the time Gradle takes (see the [benchmark](#benchmark)).
+tests pass, and JeKa builds it about as fast as Gradle: faster when nothing changed, up to 1.3 times the time of
+Gradle's parallel build otherwise (see the [benchmark](#benchmark)).
 
 This branch has no Gradle file anymore. The Gradle build is the one of the upstream commit
 [`69ed9d1`](https://github.com/AntennaPod/AntennaPod/tree/69ed9d1822056030546153aca978a64567703164) (Gradle 9.3.1,
@@ -135,10 +136,12 @@ The JeKa files were first generated from the Gradle files by a script, then comp
 - **The Wear OS app** (`app-wearos`): a separate app, written in Kotlin with Compose.
 - **Publishing to Google Play** (the Gradle Play Publisher plugin): it needs a Google Play service account, so it
   couldn't be tested. `jeka android: bundle` builds the bundle to upload.
-- **Lint reports false errors on 3 modules** (`app`, `ui/discovery`, `ui/statistics`). Without the Gradle project
-  model, Lint doesn't see that AppCompat is used (`AppCompatResource` on menus using `app:showAsAction`), nor the
-  layouts used through View Binding (`UnusedResources`). Lint of the dependencies of a module
-  (`checkDependencies`) isn't ported either: run Lint in each module.
+- **Lint reports 3 errors that Gradle's Lint doesn't**, on 2 of the 36 modules; the 34 others are clean, as with
+  Gradle. On `app`, 2 `WrongViewCast`: the id `butPlay` is a `PlayButton` in the app and an `ImageButton` in
+  `ui/widget`, a module that Lint gets as a library (AAR) instead of a project, without the Gradle project model. On
+  `ui/echo`, 1 `ThreadConstraint` (`Bitmap.compress` after UI calls, in `FinalShareScreen`). Lint of the
+  dependencies of a module (`checkDependencies`) isn't ported either: run Lint in each module, or
+  `jeka android: lint` from the root for all of them.
 
 ## Benchmark
 
@@ -147,9 +150,9 @@ upstream commit) against JeKa (`jeka project: pack` on this branch).
 
 | | Gradle | Gradle `--parallel` | JeKa | JeKa, modules one after the other |
 |---|---|---|---|---|
-| Build from scratch | 33.0 s | 30.0 s | 36.4 s | 56.4 s |
-| Build again, nothing changed | 5.2 s | 5.4 s | 7.2 s | 8.2 s |
-| Build after editing a Java file of `ui/common`, used by most modules | 5.2 s | 4.6 s | 10.0 s | 10.9 s |
+| Build from scratch | 37.5 s | 30.2 s | 37.9 s | 55.7 s |
+| Build again, nothing changed | 5.0 s | 4.5 s | 4.4 s | 4.4 s |
+| Build after editing a Java file of `ui/common`, used by most modules | 5.5 s | 5.0 s | 6.6 s | 6.9 s |
 
 How it was measured: median of 3 runs after a warm-up, dependencies already downloaded, Gradle daemon running (JeKa
 has no daemon), JDK 21 for both, on an Apple M4 Pro (14 cores, 48 GB) with macOS 26.6. "From scratch" deletes the
@@ -158,14 +161,17 @@ for each library, which Gradle doesn't do to build the app. The first Gradle col
 it, without `org.gradle.parallel`: one task at a time, while the Android Gradle plugin spreads part of its work over
 worker threads. The second one runs the tasks of independent modules at the same time, as JeKa does. The last column
 is JeKa with `-Djeka.parallel=false`. Gradle's build from scratch varies most from one session to another: between
-33 s and 44 s on the same machine, while JeKa's sequential one stays around 55 s.
+33 s and 44 s on the same machine without `--parallel`, while JeKa's sequential one stays around 55 s. With nothing
+changed, JeKa reads the classpaths of the modules from its cache instead of resolving their dependencies again.
 
 ## The JeKa features this port needed
 
 Porting AntennaPod found gaps in JeKa and its Android plugin, now fixed. In case you port another app, here is what
 this one relies on:
 
-- the parallel build of the modules (`jeka.parallel`), each one once the modules it depends on are built;
+- the parallel build of the modules (`jeka.parallel`), each one once the modules it depends on are built, with one
+  download of each Android SDK package when several modules need it at the same time;
+- the classpaths of the modules read from JeKa's cache when their dependencies haven't changed;
 - the `R` class of each library declares the resources of its dependencies (`@android.transitiveRClass=true`, as
   `android.nonTransitiveRClass=false` in Gradle);
 - flavors in libraries, with modules as flavor dependencies;
@@ -173,5 +179,7 @@ this one relies on:
 - View Binding of platform ids, of `FragmentContainerView`, and of root views whose id an `<include>` replaces;
 - the AAR of libraries publishing both a jar and an AAR (Glide);
 - Gradle's resolution of version conflicts between modules (Guava), and of AAR versions managed by a BOM (media3);
+- Lint analyzing the Java sources, with the namespace of the app, AppCompat detected, and View Binding layouts seen
+  as used;
 - the languages kept in the APK (`@android.resourceConfigurations`), Lint options (`lintDisable`, `lintConfig`),
   animations off during instrumented tests (`testAnimationsDisabled`).
