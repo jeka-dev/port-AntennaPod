@@ -1,4 +1,4 @@
-# Profiles a build from scratch of the debug APK, with Gradle (warm daemon) and with JeKa: wall and machine CPU time
+# Profiles a build of the debug APK, from scratch or after editing a Java file, with Gradle (warm daemon) and with JeKa: wall and machine CPU time
 # of each, Gradle's task durations (--profile), and JeKa's threads and methods (async-profiler). Run it from the
 # Actions tab; the reports are in the artifact of the run.
 
@@ -10,6 +10,9 @@ on:
       plugin-ref:
         description: Branch, tag or commit of jeka-dev/android-plugin
         default: main
+      scenario:
+        description: clean (build from scratch) or one-edit (a comment added to a Java file of ui/common)
+        default: clean
 
 jobs:
   profile:
@@ -81,24 +84,38 @@ jobs:
         set -o pipefail
         M="python3 $GITHUB_WORKSPACE/port/bench/measure.py"
         OUT="$RUNNER_TEMP/profile" && mkdir -p "$OUT"
+        EDITED=ui/common/src/main/java/de/danoeh/antennapod/ui/common/ToolbarActivity.java
+        edits=0
+        # Before each measured build: the outputs deleted, or a new comment in the edited file (its API unchanged)
+        prepare() {  # <tool: gradle or jeka>
+          if [ "${{ inputs.scenario }}" = clean ]; then
+            if [ "$1" = gradle ]; then ./gradlew clean -q; else find . -name jeka-output -type d -prune -exec rm -rf {} +; fi
+          else
+            edits=$((edits + 1)); echo "// edit $edits" >> "$EDITED"
+          fi
+        }
         cd upstream
+        ./gradlew :app:assembleFreeDebug -q
         for i in 1 2; do
+          prepare gradle
           $M "gradle $i" "./gradlew :app:assembleFreeDebug -q" | tee -a "$OUT/measures.txt"
-          ./gradlew clean -q
         done
+        prepare gradle
         $M "gradle --profile" "./gradlew :app:assembleFreeDebug -q --profile" | tee -a "$OUT/measures.txt"
         cp build/reports/profile/*.html "$OUT/gradle-profile.html"
         ./gradlew --stop -q
         cd ../port
         JP="$JEKA -Djeka.version=. -D@android.sdkHome=$ANDROID_HOME project: pack -Djeka.parallel=false"
-        clean() { find . -name jeka-output -type d -prune -exec rm -rf {} +; }
+        $JP > /dev/null
         for i in 1 2; do
-          clean
+          prepare jeka
           $M "jeka $i" "$JP > $OUT/jeka-$i.log 2>&1" | tee -a "$OUT/measures.txt"
         done
+        prepare jeka
+        $M "jeka --verbose" "$JP --verbose > $OUT/jeka-verbose.log 2>&1" | tee -a "$OUT/measures.txt"
         # CPU of all the threads (itimer: perf events are not allowed on the runners), then wall clock
         for event in itimer wall; do
-          clean
+          prepare jeka
           JAVA_TOOL_OPTIONS="-agentpath:$ASPROF_LIB=start,event=$event,interval=5000000,threads,collapsed,file=$OUT/jeka-$event-%p.collapsed" \
             $M "jeka $event profile" "$JP > $OUT/jeka-$event.log 2>&1" | tee -a "$OUT/measures.txt"
         done
