@@ -5,7 +5,7 @@ This is [AntennaPod](https://github.com/AntennaPod/AntennaPod), the open-source 
 
 It's a real-world test: 36 modules (an app and 35 Android libraries), product flavors, View Binding, annotation
 processors, R8, Lint, Checkstyle, SpotBugs, unit and instrumented tests. The app built by JeKa runs, its instrumented
-tests pass, and JeKa builds it in 1.5 to 2 times the time Gradle takes (see the [benchmark](#benchmark)).
+tests pass, and JeKa builds it in 1.3 to 2.2 times the time Gradle takes (see the [benchmark](#benchmark)).
 
 This branch has no Gradle file anymore. The Gradle build is the one of the upstream commit
 [`69ed9d1`](https://github.com/AntennaPod/AntennaPod/tree/69ed9d1822056030546153aca978a64567703164) (Gradle 9.3.1,
@@ -144,14 +144,15 @@ upstream commit) against JeKa (`jeka project: pack` on this branch).
 
 | | Gradle | JeKa |
 |---|---|---|
-| Build from scratch | 33.0 s | 55.6 s |
-| Build again, nothing changed | 5.1 s | 8.0 s |
-| Build after editing a Java file of `ui/common`, used by most modules | 5.5 s | 10.9 s |
+| Build from scratch | 41.7 s | 54.7 s |
+| Build again, nothing changed | 4.8 s | 8.2 s |
+| Build after editing a Java file of `ui/common`, used by most modules | 5.0 s | 11.0 s |
 
 How it was measured: median of 3 runs after a warm-up, dependencies already downloaded, Gradle daemon running (JeKa
 has no daemon), JDK 21 for both, on an Apple M4 Pro (14 cores, 48 GB) with macOS 26.6. "From scratch" deletes the
 build outputs, not the caches in the user home (Gradle's transforms, JeKa's dexed libraries). JeKa also packs an AAR
-for each library, which Gradle doesn't do to build the app.
+for each library, which Gradle doesn't do to build the app. Gradle's build from scratch varies most from one session to
+another: between 33 s and 44 s on the same machine, while JeKa's stays around 55 s.
 
 ## The JeKa features this port needed
 
