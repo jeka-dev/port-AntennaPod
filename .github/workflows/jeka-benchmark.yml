@@ -1,0 +1,94 @@
+# Benchmarks Gradle, on the upstream commit, against JeKa, on this branch (see JEKA_PORT.md): run it from the Actions
+# tab. JeKa is built from its master branch, and the Android plugin from the given ref of jeka-dev/android-plugin.
+
+name: JeKa benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin-ref:
+        description: Branch or tag of jeka-dev/android-plugin
+        default: main
+      runs:
+        description: Runs per scenario, after a warm-up
+        default: "3"
+      tools:
+        description: Among gradle, jeka, gradle-no-daemon, jeka-parallel
+        default: gradle,jeka,gradle-no-daemon
+      scenarios:
+        description: Among clean, no-change, one-edit
+        default: clean,no-change,one-edit
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        path: port
+
+    - name: Check out the upstream commit built by Gradle
+      run: |
+        git clone --quiet https://github.com/AntennaPod/AntennaPod.git upstream
+        cd upstream
+        git checkout --quiet 69ed9d1822056030546153aca978a64567703164
+        echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: 21
+
+    - name: Build JeKa from master
+      run: |
+        git clone --depth 1 https://github.com/jeka-dev/jeka.git "$RUNNER_TEMP/jeka"
+        cd "$RUNNER_TEMP/jeka"
+        echo "JeKa master: $(git rev-parse HEAD)"
+        # Maven Central may answer HTTP 429 to the shared runners: retried
+        for attempt in 1 2 3 4; do
+          bash bootstrap.sh project: pack && break
+          [ $attempt = 4 ] && exit 1
+          sleep 60
+        done
+        echo "JEKA=$RUNNER_TEMP/jeka/core/jeka-output/distrib/bin/jeka" >> "$GITHUB_ENV"
+
+    # The port uses dev.jeka:android-plugin:main-SNAPSHOT from the local JeKa repository
+    - name: Build the Android plugin
+      run: |
+        git clone https://github.com/jeka-dev/android-plugin.git --branch "${{ inputs.plugin-ref }}" "$RUNNER_TEMP/plugin"
+        cd "$RUNNER_TEMP/plugin"
+        echo "Android plugin ${{ inputs.plugin-ref }}: $(git rev-parse HEAD)"
+        for attempt in 1 2 3; do
+          $JEKA -Djeka.version=. base: pack maven: publishLocal && break
+          [ $attempt = 3 ] && exit 1
+          sleep 60
+        done
+        # Published as <branch>-SNAPSHOT: copied as main-SNAPSHOT
+        cd ~/.jeka/maven-publish-dir/dev/jeka/android-plugin
+        version="$(echo "${{ inputs.plugin-ref }}" | tr '/' '-')-SNAPSHOT"
+        if [ "$version" != main-SNAPSHOT ]; then
+          mkdir -p main-SNAPSHOT
+          sed "s#<version>$version</version>#<version>main-SNAPSHOT</version>#" "$version/android-plugin-$version.pom" \
+            > main-SNAPSHOT/android-plugin-main-SNAPSHOT.pom
+          cp "$version/android-plugin-$version.jar" main-SNAPSHOT/android-plugin-main-SNAPSHOT.jar
+        fi
+        ls main-SNAPSHOT
+
+    - name: Machine
+      run: |
+        echo "Runner: $(nproc) CPUs, $(free -g | awk '/Mem:/ {print $2}') GB, $(lsb_release -ds), $(java -version 2>&1 | head -1)" \
+          | tee -a "$GITHUB_STEP_SUMMARY"
+
+    - name: Benchmark
+      run: |
+        echo "## Debug APK of AntennaPod, median of ${{ inputs.runs }} runs, plugin ${{ inputs.plugin-ref }}" \
+          >> "$GITHUB_STEP_SUMMARY"
+        # Downloads the dependencies of both builds before measuring
+        (cd upstream && ./gradlew :app:assembleFreeDebug -q && ./gradlew clean -q && ./gradlew --stop -q)
+        JEKA_PORT="$JEKA -Djeka.version=. -D@android.sdkHome=$ANDROID_HOME"
+        (cd port && ($JEKA_PORT project: pack || (sleep 60 && $JEKA_PORT project: pack)))
+        python3 port/bench/benchmark.py --upstream upstream --port port --runs "${{ inputs.runs }}" \
+          --tools "${{ inputs.tools }}" --scenarios "${{ inputs.scenarios }}" \
+          --gradle ./gradlew --jeka "$JEKA -Djeka.version=. -D@android.sdkHome=$ANDROID_HOME" \
+          --markdown "$GITHUB_STEP_SUMMARY"
