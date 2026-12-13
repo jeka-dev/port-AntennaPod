@@ -5,8 +5,8 @@ This is [AntennaPod](https://github.com/AntennaPod/AntennaPod), the open-source 
 
 It's a real-world test: 36 modules (an app and 35 Android libraries), product flavors, View Binding, annotation
 processors, R8, Lint, Checkstyle, SpotBugs, unit and instrumented tests. The app built by JeKa runs, its instrumented
-tests pass, and JeKa builds it about as fast as Gradle: faster when nothing changed, up to 1.3 times the time of
-Gradle's parallel build otherwise (see the [benchmark](#benchmark)).
+tests pass, and JeKa builds it about as fast as Gradle: as fast or faster when nothing changed, up to 1.4 times the
+time of Gradle otherwise (see the [benchmark](#benchmark)).
 
 This branch has no Gradle file anymore. The Gradle build is the one of the upstream commit
 [`69ed9d1`](https://github.com/AntennaPod/AntennaPod/tree/69ed9d1822056030546153aca978a64567703164) (Gradle 9.3.1,
@@ -148,21 +148,26 @@ The JeKa files were first generated from the Gradle files by a script, then comp
 Building the debug APK of the `free` flavor, with all its modules: Gradle (`./gradlew :app:assembleFreeDebug` on the
 upstream commit) against JeKa (`jeka project: pack` on this branch).
 
-| | Gradle | Gradle `--parallel` | JeKa | JeKa, modules one after the other |
+| | Gradle | JeKa | Gradle `--parallel` | JeKa `--parallel` |
 |---|---|---|---|---|
-| Build from scratch | 37.5 s | 30.2 s | 37.9 s | 55.7 s |
-| Build again, nothing changed | 5.0 s | 4.5 s | 4.4 s | 4.4 s |
-| Build after editing a Java file of `ui/common`, used by most modules | 5.5 s | 5.0 s | 6.6 s | 6.9 s |
+| Build from scratch | 40.3 s | 53.1 s | 30.9 s | 40.9 s |
+| Build again, nothing changed | 4.9 s | 4.3 s | 4.6 s | 4.6 s |
+| Build after editing a Java file of `ui/common`, used by most modules | 5.1 s | 6.8 s | 4.7 s | 6.7 s |
 
 How it was measured: median of 3 runs after a warm-up, dependencies already downloaded, Gradle daemon running (JeKa
 has no daemon), JDK 21 for both, on an Apple M4 Pro (14 cores, 48 GB) with macOS 26.6. "From scratch" deletes the
 build outputs, not the caches in the user home (Gradle's transforms, JeKa's dexed libraries). JeKa also packs an AAR
-for each library, which Gradle doesn't do to build the app. The first Gradle column runs as the upstream project configures
-it, without `org.gradle.parallel`: one task at a time, while the Android Gradle plugin spreads part of its work over
-worker threads. The second one runs the tasks of independent modules at the same time, as JeKa does. The last column
-is JeKa with `-Djeka.parallel=false`. Gradle's build from scratch varies most from one session to another: between
-33 s and 44 s on the same machine without `--parallel`, while JeKa's sequential one stays around 55 s. With nothing
-changed, JeKa reads the classpaths of the modules from its cache instead of resolving their dependencies again.
+for each library, which Gradle doesn't do to build the app.
+
+The first two columns build the modules one after the other: Gradle as the upstream project configures it, without
+`org.gradle.parallel` (the Android Gradle plugin still spreads part of its work over worker threads), and JeKa with
+`-Djeka.parallel=false`. The last two build independent modules at the same time: `--parallel` for Gradle, and for
+JeKa the default of this port (`jeka.parallel=true`). Both run `aapt2` as daemons, rather than a process per
+resource compilation or link. With nothing changed, JeKa reads the classpaths of the modules from its cache instead of
+resolving their dependencies again.
+
+Builds from scratch vary most, from one run to another and from one session to another: Gradle's took between 28 s
+and 41 s in this session, and between 33 s and 44 s in former ones on the same machine.
 
 ## The JeKa features this port needed
 
@@ -172,6 +177,7 @@ this one relies on:
 - the parallel build of the modules (`jeka.parallel`), each one once the modules it depends on are built, with one
   download of each Android SDK package when several modules need it at the same time;
 - the classpaths of the modules read from JeKa's cache when their dependencies haven't changed;
+- `aapt2` run as daemons, one per module built at the same time, instead of 105 processes;
 - the `R` class of each library declares the resources of its dependencies (`@android.transitiveRClass=true`, as
   `android.nonTransitiveRClass=false` in Gradle);
 - flavors in libraries, with modules as flavor dependencies;
