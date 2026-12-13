@@ -5,8 +5,9 @@ This is [AntennaPod](https://github.com/AntennaPod/AntennaPod), the open-source 
 
 It's a real-world test: 36 modules (an app and 35 Android libraries), product flavors, View Binding, annotation
 processors, R8, Lint, Checkstyle, SpotBugs, unit and instrumented tests. The app built by JeKa runs, its instrumented
-tests pass, and JeKa builds it faster than Gradle with its daemon on GitHub Actions, in every case of the
-[benchmark](#benchmark), and from 2.6 to 11 times faster than Gradle without daemon.
+tests pass. In the [benchmark](#benchmark), on GitHub Actions, JeKa builds it faster than Gradle with its daemon,
+and much faster than Gradle without daemon. With the unit tests, JeKa is 2.7 times faster from scratch, but runs them
+all again when nothing changed, where Gradle skips them.
 
 This branch has no Gradle file anymore. The Gradle build is the one of the upstream commit
 [`69ed9d1`](https://github.com/AntennaPod/AntennaPod/tree/69ed9d1822056030546153aca978a64567703164) (Gradle 9.3.1,
@@ -141,23 +142,37 @@ The JeKa files were first generated from the Gradle files by a script, then comp
 Building the debug APK of the `free` flavor, with all its modules: Gradle on the upstream commit, against JeKa on
 this branch. Each row gives the command run, from the root of the project.
 
-On GitHub Actions, `ubuntu-latest` (4 CPUs, Intel Xeon 6975P-C, 15 GB), run
-[49149828086](https://github.com/jeka-dev/port-AntennaPod/actions/runs/49149828086):
+On GitHub Actions, `ubuntu-latest` (4 CPUs, Intel Xeon Platinum 8573C, 15 GB), run
+[49162228457](https://github.com/jeka-dev/port-AntennaPod/actions/runs/49162228457):
 
 | | Command | From scratch | Nothing changed | One Java file of `ui/common` edited |
 |---|---|---|---|---|
-| Gradle | `./gradlew :app:assembleFreeDebug -q` | 21.4 s | 3.0 s | 2.6 s |
-| JeKa | `jeka project: pack` | 17.8 s | 1.4 s | 2.4 s |
-| Gradle `--no-daemon` | `./gradlew --no-daemon :app:assembleFreeDebug -q` | 46.2 s | 15.9 s | 17.2 s |
+| Gradle | `./gradlew :app:assembleFreeDebug -q` | 24.8 s | 3.4 s | 3.2 s |
+| JeKa | `jeka project: pack` | 22.6 s | 1.9 s | 3.1 s |
+| Gradle `--no-daemon` | `./gradlew --no-daemon :app:assembleFreeDebug -q` | 58.9 s | 20.0 s | 21.3 s |
+| Gradle, with tests | `./gradlew :app:assembleFreeDebug testFreeDebugUnitTest testDebugUnitTest -x :app-wearos:testFreeDebugUnitTest -q` | 200.0 s | 4.7 s | 4.0 s |
+| JeKa, with tests | `jeka project: test pack` | 75.1 s | 57.3 s | 57.9 s |
+| Gradle `--no-daemon`, with tests | `./gradlew --no-daemon :app:assembleFreeDebug testFreeDebugUnitTest testDebugUnitTest -x :app-wearos:testFreeDebugUnitTest -q` | 226.1 s | 24.0 s | 25.3 s |
 
-On an Apple M4 Pro (14 cores, 48 GB), macOS 26.6, busy with other work during the runs (load average 3 to 12, the
-builds measured included): the runs vary more, as Gradle's from scratch, from 29.6 s to 40.8 s.
+On an Apple M4 Pro (14 cores, 48 GB), macOS 26.6, busy with other work during the runs (load average 3 to 14, the
+builds measured included): the runs vary more, as Gradle's from scratch, from 29.6 s to 40.8 s. The rows with tests
+were measured an hour after the others.
 
 | | Command | From scratch | Nothing changed | One Java file of `ui/common` edited |
 |---|---|---|---|---|
 | Gradle | `./gradlew :app:assembleFreeDebug -q` | 35.6 s | 5.4 s | 5.6 s |
 | JeKa | `jeka project: pack` | 35.4 s | 3.7 s | 6.7 s |
 | Gradle `--no-daemon` | `./gradlew --no-daemon :app:assembleFreeDebug -q` | 95.5 s | 33.7 s | 34.1 s |
+| Gradle, with tests | `./gradlew :app:assembleFreeDebug testFreeDebugUnitTest testDebugUnitTest -x :app-wearos:testFreeDebugUnitTest -q` | 235.5 s | 7.3 s | 7.2 s |
+| JeKa, with tests | `jeka project: test pack` | 127.8 s | 98.9 s | 101.5 s |
+| Gradle `--no-daemon`, with tests | `./gradlew --no-daemon :app:assembleFreeDebug testFreeDebugUnitTest testDebugUnitTest -x :app-wearos:testFreeDebugUnitTest -q` | 278.1 s | 38.3 s | 41.0 s |
+
+The rows with tests run the unit tests of the 17 modules that have some (`src/test`), with Robolectric for the
+Android code. Gradle needs two task names: the modules with flavors have `testFreeDebugUnitTest`, the others
+`testDebugUnitTest`; `app-wearos`, which isn't part of the app, is left out. Gradle runs 433 tests. JeKa runs 30 more,
+the nested classes of `DbReaderTest` (JUnit 4 `Enclosed`) a second time, a JeKa bug. When nothing changed, or after
+an edit that leaves the classes of `ui/common` the same, Gradle finds the tests up to date and skips them: JeKa runs
+them all again.
 
 Before each measured build:
 
@@ -169,7 +184,8 @@ Before each measured build:
   `ui/common/src/main/java/de/danoeh/antennapod/ui/common/ToolbarActivity.java`, a class used by most modules.
 
 How it was measured: [`bench/benchmark.py`](bench/benchmark.py), median of 3 runs after a warm-up, JDK 21 for both,
-JeKa master `1b98c04` (0.11.80 and the faster injection of KBean properties) and the Android plugin `018bee3`. JeKa
+JeKa master (`568555f` on GitHub Actions, `1b98c04` on the Mac: 0.11.80 and the faster injection of KBean
+properties) and the Android plugin `main` (`b1d4e1b` on GitHub Actions, `018bee3` on the Mac). JeKa
 also packs an AAR for each library, which Gradle doesn't do to build the app.
 
 - **Gradle** runs with its daemon, warmed up by the previous runs: what a developer gets after the first build of the
