@@ -23,8 +23,8 @@ on:
         description: Among gradle, jeka, gradle-no-daemon, gradle-test, jeka-test, gradle-no-daemon-test, gradle-parallel, jeka-parallel
         default: gradle,jeka,gradle-no-daemon,gradle-test,jeka-test,gradle-no-daemon-test
       scenarios:
-        description: Among clean, no-change, one-edit
-        default: clean,no-change,one-edit
+        description: Among clean, no-cache, no-change, one-edit
+        default: clean,no-cache,no-change,one-edit
 
 jobs:
   benchmark:
