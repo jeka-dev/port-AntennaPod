@@ -15,13 +15,15 @@ Android Gradle plugin 9.0.1), from which this port starts.
 
 ## Getting started
 
-The build runs with JeKa 0.11.82 (`jeka.version` in `jeka.properties`), downloaded by the `jeka` command of any
-[JeKa installation](https://jeka.dev). The Android plugin isn't released yet: build it locally and publish it in your
-local JeKa repository (a minute, once):
+The build runs with JeKa 0.12.5 (`jeka.version` in `jeka.properties`) and its Android plugin 0.12.5-0, which aren't
+released yet: build JeKa from its sources, then the plugin, and publish it in your local JeKa repository (once):
 
 ```shell
-git clone https://github.com/jeka-dev/android-plugin && cd android-plugin
-jeka base: pack maven: publishLocal
+git clone https://github.com/jeka-dev/jeka && cd jeka
+git tag -f 0.12.5 && bash bootstrap.sh project: pack
+mkdir -p ~/.jeka/cache/distributions/0.12.5 && cp -r core/jeka-output/distrib/. ~/.jeka/cache/distributions/0.12.5
+cd .. && git clone https://github.com/jeka-dev/android-plugin && cd android-plugin
+git tag 0.12.5-0 && ../jeka/core/jeka-output/distrib/bin/jeka -Djeka.version=. jekasrc: pack maven: publishLocal
 cd ..
 ```
 
@@ -237,5 +239,5 @@ this one relies on:
 - Gradle's resolution of version conflicts between modules (Guava), and of AAR versions managed by a BOM (media3);
 - Lint analyzing the Java sources, with the namespace of the app, AppCompat detected, and View Binding layouts seen
   as used;
-- the languages kept in the APK (`@android.resourceConfigurations`), Lint options (`lintDisable`, `lintConfig`),
-  animations off during instrumented tests (`testAnimationsDisabled`).
+- the languages kept in the APK (`@android.resourceConfigurations`), Lint options (`lint.disable`, `lint.config`),
+  animations off during instrumented tests (`androidTest.animationsDisabled`).
