@@ -20,7 +20,7 @@ class CommitHash extends KBean {
             JkProcResult result = JkGit.of(getBaseDir()).addParams("rev-parse", "--short", "HEAD")
                     .setLogWithJekaDecorator(false).setCollectStdout(true).setCollectStderr(true)
                     .setFailOnError(false).exec();
-            String commit = result.hasSucceed() ? result.getStdoutAsString().trim() : "";
+            String commit = result.isSuccess() ? result.getStdoutAsString().trim() : "";
             return commit.isEmpty() ? "Unknown commit" : commit;
         } catch (RuntimeException e) {
             JkLog.verbose("No git commit: %s", e.getMessage());

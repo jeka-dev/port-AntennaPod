@@ -5,7 +5,6 @@ import dev.jeka.core.api.java.JkJavaProcess;
 import dev.jeka.core.api.project.JkProject;
 import dev.jeka.core.api.system.JkLog;
 import dev.jeka.core.api.system.JkProcResult;
-import dev.jeka.core.api.utils.JkUtilsPath;
 import dev.jeka.core.tool.JkDoc;
 import dev.jeka.core.tool.KBean;
 import dev.jeka.core.tool.builtins.project.ProjectKBean;
@@ -62,7 +61,7 @@ class Quality extends KBean {
     public void spotbugs() {
         List<Path> spotbugs = tool("com.github.spotbugs:spotbugs:" + spotbugsVersion);
         Path reportDir = getOutputDir().resolve("spotbugs");
-        JkUtilsPath.createDirectories(reportDir);
+        createDirectories(reportDir);
         int bugCount = 0;
         for (ProjectKBean projectKBean : getRunbase().loadChildren(ProjectKBean.class)) {
             JkProject project = projectKBean.project;
@@ -96,6 +95,14 @@ class Quality extends KBean {
                     + reportDir + ".");
         }
         JkLog.info("SpotBugs: no bug.");
+    }
+
+    private static void createDirectories(Path dir) {
+        try {
+            Files.createDirectories(dir);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private List<Path> modules() {
