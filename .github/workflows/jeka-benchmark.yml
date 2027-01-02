@@ -72,9 +72,11 @@ jobs:
         echo "JeKa $version" | tee -a "$GITHUB_STEP_SUMMARY"
         echo "JEKA=$RUNNER_TEMP/jeka/bin/jeka" >> "$GITHUB_ENV"
 
-    # The port uses dev.jeka:android-plugin:main-SNAPSHOT from the local JeKa repository
+    # Instead of the released plugin of jeka.properties: main-SNAPSHOT, from the local JeKa repository
     - name: Build the Android plugin
       run: |
+        sed -i 's/android-plugin:[^ ]*/android-plugin:main-SNAPSHOT/' port/jeka.properties
+        grep -q android-plugin:main-SNAPSHOT port/jeka.properties
         D=~/.jeka/maven-publish-dir/dev/jeka/android-plugin
         mkdir -p "$RUNNER_TEMP/jars"
         build() {  # <ref> <name>: builds the plugin at this ref into $RUNNER_TEMP/jars/<name>.jar
